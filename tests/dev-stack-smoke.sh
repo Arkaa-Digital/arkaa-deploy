@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-arkaa-dev-smoke-$}"
+export COMPOSE_PROJECT_NAME="arkaa-dev-smoke-$$"
 export COMPOSE_PROFILES=
 compose=(docker compose --env-file .env -f compose/dev.yml)
 trap 'make reset' EXIT
@@ -55,3 +55,4 @@ test -z "$("${compose[@]}" --profile distributed ps -aq)"
 test -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")"
 make reset
 test -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")"
+trap - EXIT
