@@ -16,7 +16,13 @@ CREATE DATABASE $database;
 CREATE ROLE $runtime LOGIN PASSWORD '$runtime_password';
 SQL
 export PGDATABASE=$database
-psql -X -q -v ON_ERROR_STOP=1 -f "$root/tests/fixtures/audit-partitions/audit-schema.sql"
+# The pinned platform migrations, applied the way the platform's Flyway run applies them.
+migrations="$root/tests/fixtures/audit-partitions/platform"
+(cd "$migrations" && sha256sum --check --quiet SHA256SUMS)
+psql -X -q -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA auditservice'
+for migration in V000__tenant_rls_helper.sql V001__audit_log.sql; do
+  PGOPTIONS='-c search_path=auditservice' psql -X -q -v ON_ERROR_STOP=1 -1 -f "$migrations/$migration"
+done
 psql -X -q -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA auditservice TO $runtime"
 
 partitions() {
@@ -24,16 +30,26 @@ partitions() {
     FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
     WHERE i.inhparent = 'auditservice.audit_log'::regclass"
 }
-expected=$(python3 - <<'PY'
+months() {
+  python3 - "$1" "$2" <<'PY'
+import sys
 from datetime import datetime, timezone
 now = datetime.now(timezone.utc)
 names = []
-for offset in range(13):
+for offset in range(int(sys.argv[1]), int(sys.argv[2]) + 1):
     year, month = divmod(now.month - 1 + offset, 12)
     names.append(f"audit_log_{now.year + year}_{month + 1:02d}")
 print(",".join(names))
 PY
-)
+}
+# The migration itself creates last month through 12 months ahead.
+expected=$(months -1 12)
+test "$(partitions)" = "$expected"
+# Simulate a database migrated a year ago: only last month and this month remain.
+for name in $(months 1 12 | tr , ' '); do
+  psql -X -q -v ON_ERROR_STOP=1 -c "DROP TABLE auditservice.$name"
+done
+test "$(partitions)" = "$(months -1 0)"
 
 # Creates the current month and the next 12.
 "$script"
