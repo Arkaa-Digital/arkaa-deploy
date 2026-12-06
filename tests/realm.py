@@ -1,0 +1,121 @@
+"""Static checks for the seeded development realm."""
+
+import copy
+import json
+import unittest
+from pathlib import Path
+
+REALM = Path(__file__).resolve().parents[1] / "compose/keycloak/arkaa-dev-realm.json"
+WEB_ORIGIN = "http://localhost:4200"
+
+
+PLATFORM_AUDIENCE = "arkaa-platform"  # arkaa.security.audience in arkaa-platform
+
+
+def web_client_errors(realm):
+    clients = [client for client in realm["clients"] if client["clientId"] == "arkaa-web"]
+    if len(clients) != 1:
+        return ["expected exactly one arkaa-web client"]
+    client = clients[0]
+    attributes = client.get("attributes", {})
+    errors = []
+    expected = {
+        "enabled": True,
+        "publicClient": True,
+        "standardFlowEnabled": True,
+        "implicitFlowEnabled": False,
+        "directAccessGrantsEnabled": False,
+        "serviceAccountsEnabled": False,
+    }
+    for key, value in expected.items():
+        if client.get(key) is not value:
+            errors.append(f"{key} must be {value}")
+    if client.get("secret"):
+        errors.append("a public client must not carry a secret")
+    if attributes.get("pkce.code.challenge.method") != "S256":
+        errors.append("PKCE S256 is required")
+    if attributes.get("oauth2.device.authorization.grant.enabled", "false") != "false":
+        errors.append("device grant must be off")
+    allowed_redirects = {WEB_ORIGIN, f"{WEB_ORIGIN}/*"}
+    if set(client.get("redirectUris", [])) - allowed_redirects or not client.get("redirectUris"):
+        errors.append(f"redirect URIs must be limited to {sorted(allowed_redirects)}")
+    if client.get("webOrigins") != [WEB_ORIGIN]:
+        errors.append(f"web origins must be [{WEB_ORIGIN}]")
+    logout = attributes.get("post.logout.redirect.uris", "")
+    if not logout or set(logout.split("##")) - allowed_redirects:
+        errors.append("post-logout redirects must be limited to the local shell")
+    dev = next(c for c in realm["clients"] if c["clientId"] == "arkaa-dev")
+    mappers = {m["name"]: m for m in client.get("protocolMappers", [])}
+    for mapper in dev.get("protocolMappers", []):
+        if mappers.get(mapper["name"], {}).get("config") != mapper["config"]:
+            errors.append(f"missing claim mapper {mapper['name']}")
+    audience = [m for m in client.get("protocolMappers", []) if m.get("protocolMapper") == "oidc-audience-mapper"]
+    if [m.get("config", {}).get("included.custom.audience") for m in audience] != [PLATFORM_AUDIENCE] or (
+        audience[0]["config"].get("access.token.claim") != "true"
+    ):
+        errors.append(f"access tokens must carry the platform audience {PLATFORM_AUDIENCE}")
+    return errors
+
+
+class WebClientTest(unittest.TestCase):
+    def setUp(self):
+        self.realm = json.loads(REALM.read_text())
+
+    def client(self, realm):
+        return next(c for c in realm["clients"] if c["clientId"] == "arkaa-web")
+
+    def test_seeded_web_client_is_public_with_pkce(self):
+        self.assertEqual(web_client_errors(self.realm), [])
+
+    def assert_rejected(self, change, message):
+        realm = copy.deepcopy(self.realm)
+        change(self.client(realm))
+        self.assertTrue(any(message in error for error in web_client_errors(realm)), message)
+
+    def test_rejects_confidential_client(self):
+        self.assert_rejected(lambda c: c.update(publicClient=False), "publicClient")
+        self.assert_rejected(lambda c: c.update(secret="x"), "secret")
+
+    def test_rejects_missing_pkce(self):
+        self.assert_rejected(lambda c: c["attributes"].pop("pkce.code.challenge.method"), "PKCE")
+        self.assert_rejected(
+            lambda c: c["attributes"].update({"pkce.code.challenge.method": "plain"}), "PKCE"
+        )
+
+    def test_rejects_password_and_implicit_grants(self):
+        self.assert_rejected(lambda c: c.update(directAccessGrantsEnabled=True), "directAccess")
+        self.assert_rejected(lambda c: c.update(implicitFlowEnabled=True), "implicitFlow")
+
+    def test_rejects_wide_redirects_and_origins(self):
+        self.assert_rejected(lambda c: c["redirectUris"].append("*"), "redirect URIs")
+        self.assert_rejected(
+            lambda c: c["redirectUris"].append("http://localhost:4201/*"), "redirect URIs"
+        )
+        self.assert_rejected(lambda c: c.update(webOrigins=["+"]), "web origins")
+        self.assert_rejected(
+            lambda c: c["attributes"].update({"post.logout.redirect.uris": "+"}), "post-logout"
+        )
+
+    def test_keeps_the_tenant_claim_mapper(self):
+        self.assert_rejected(lambda c: c.update(protocolMappers=[]), "tenant_id")
+
+    def test_requires_the_platform_audience(self):
+        without = lambda c: c.update(
+            protocolMappers=[m for m in c["protocolMappers"] if m["protocolMapper"] != "oidc-audience-mapper"]
+        )
+        self.assert_rejected(without, "platform audience")
+
+        def wrong(c):
+            for m in c["protocolMappers"]:
+                if m["protocolMapper"] == "oidc-audience-mapper":
+                    m["config"]["included.custom.audience"] = "other"
+        self.assert_rejected(wrong, "platform audience")
+
+    def test_requires_exactly_one_web_client(self):
+        realm = copy.deepcopy(self.realm)
+        realm["clients"] = [c for c in realm["clients"] if c["clientId"] != "arkaa-web"]
+        self.assertEqual(web_client_errors(realm), ["expected exactly one arkaa-web client"])
+
+
+if __name__ == "__main__":
+    unittest.main()
