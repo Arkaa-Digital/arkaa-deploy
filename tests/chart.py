@@ -73,7 +73,7 @@ class ChartSource(unittest.TestCase):
                 self.assertNotIn("kind: Secret", text)
                 self.assertNotRegex(text.lower(), r"password\s*:")
         values = yaml.safe_load((CHART / "values.yaml").read_text())
-        self.assertEqual(set(values["secrets"]), {"database", "identity"})
+        self.assertEqual(set(values["secrets"]), {"database", "identity", "migration"})
         for ref in values["secrets"].values():
             self.assertEqual(set(ref), {"name"})
 
@@ -100,6 +100,52 @@ class ChartSource(unittest.TestCase):
                     self.assertNotIn("value", env, f"{env['name']} must come from a Secret reference")
         finally:
             shutil.rmtree(out)
+
+
+class AuditPartitionsJob(unittest.TestCase):
+    """DEP-012: the monthly audit-partition CronJob lives in the runtime chart, off by default."""
+
+    def test_chart_carries_the_same_script_as_scripts(self):
+        self.assertEqual(
+            (CHART / "files" / "create-audit-partitions.sh").read_bytes(),
+            (ROOT / "scripts" / "create-audit-partitions.sh").read_bytes(),
+        )
+        self.assertFalse((ROOT / "k8s" / "audit-partitions-cronjob.yaml").exists())
+
+    def test_off_by_default_and_secret_referenced_by_name(self):
+        values = yaml.safe_load((CHART / "values.yaml").read_text())
+        self.assertEqual(values["auditPartitions"]["enabled"], False)
+        self.assertEqual(set(values["secrets"]["migration"]), {"name"})
+
+    @unittest.skipUnless(shutil.which("helm"), "helm not installed")
+    def test_enabled_renders_one_cronjob_disabled_renders_none(self):
+        values = ["--set", "image=ghcr.io/arkaa-digital/arkaa-platform:0.1.0", "--set", "name=arkaa-compact"]
+
+        def kinds(*extra):
+            rendered = subprocess.run(
+                ["helm", "template", "arkaa-compact", str(CHART), *values, *extra],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            return [d for d in yaml.safe_load_all(rendered) if d]
+
+        self.assertNotIn("CronJob", {d["kind"] for d in kinds()})
+        docs = kinds("--set", "auditPartitions.enabled=true")
+        jobs = [d for d in docs if d["kind"] == "CronJob"]
+        self.assertEqual(len(jobs), 1)
+        job = jobs[0]
+        self.assertEqual(job["spec"]["schedule"], "17 1 1 * *")
+        self.assertEqual(job["spec"]["concurrencyPolicy"], "Forbid")
+        pod = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        self.assertTrue(pod["securityContext"]["runAsNonRoot"])
+        container = pod["containers"][0]
+        self.assertEqual(container["envFrom"], [{"secretRef": {"name": "arkaa-migration-db"}}])
+        self.assertTrue(container["securityContext"]["readOnlyRootFilesystem"])
+        self.assertIn("limits", container["resources"])
+        script = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"].endswith("-audit-partitions"))
+        self.assertEqual(
+            script["data"]["create-audit-partitions.sh"],
+            (ROOT / "scripts" / "create-audit-partitions.sh").read_text(),
+        )
 
 
 if __name__ == "__main__":

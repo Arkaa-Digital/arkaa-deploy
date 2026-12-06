@@ -1,0 +1,55 @@
+{{- if .Values.auditPartitions.enabled }}
+# DEP-012: keeps audit_log partitions 12 months ahead (scripts/create-audit-partitions.sh, DEP-007).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.name }}-audit-partitions
+  labels:
+    {{- include "arkaa-runtime.labels" . | nindent 4 }}
+data:
+  create-audit-partitions.sh: |
+{{ .Files.Get "files/create-audit-partitions.sh" | trimSuffix "\n" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Values.name }}-audit-partitions
+  labels:
+    {{- include "arkaa-runtime.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.auditPartitions.schedule | quote }}
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 3
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: create-audit-partitions
+              image: {{ .Values.auditPartitions.image | quote }}
+              command: ["bash", "/scripts/create-audit-partitions.sh"]
+              envFrom:
+                - secretRef:
+                    name: {{ .Values.secrets.migration.name }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                {{- toYaml .Values.auditPartitions.resources | nindent 16 }}
+              volumeMounts:
+                - {name: script, mountPath: /scripts, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: script
+              configMap:
+                name: {{ .Values.name }}-audit-partitions
+            - {name: tmp, emptyDir: {}}
+{{- end }}
