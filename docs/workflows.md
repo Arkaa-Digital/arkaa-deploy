@@ -1,0 +1,76 @@
+# Reusable workflows
+
+Call these workflows at job level. They run against the caller's repository
+and use its token. Replace `<deploy-ref>` with a reviewed commit SHA or an
+approved release tag from this repository. If the repository is private,
+enable workflow access for the calling repositories in its Actions settings.
+
+| Workflow | Behavior | Inputs and outputs |
+| --- | --- | --- |
+| `java-build` | Java 25, Maven dependency cache, and `verify`. Uses the Maven wrapper when present. | `working-directory` defaults to the repository root. |
+| `angular-build` | Node.js 24, npm dependency cache, clean install, tests without watch mode, and production build via the project's build script. | `working-directory` defaults to the repository root. Requires a lockfile and `test` and `build` scripts. |
+| `image-build` | Builds and pushes `ghcr.io/<owner>/<repo>:sha-<commit>`, with the repository path lowercased. | `context` and `dockerfile` default to `.` and `Dockerfile`. Optional `image-suffix` appends `-<suffix>` to the repository name. The `image` output includes the digest. |
+| `trivy-scan` | Fails on HIGH or CRITICAL image vulnerabilities, including findings without a fix. | Required `image` input is a GHCR digest reference. |
+| `release` | Publishes notes for an existing `vMAJOR.MINOR.PATCH` tag. Supports SemVer prereleases and build metadata. An existing release is left in place. | No inputs. Uses the caller's tag ref. |
+
+## Platform caller
+
+Add this workflow in the platform repository. Set `working-directory`,
+`context`, and `dockerfile` if the project lives below the repository root.
+
+```yaml
+name: Build and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: Arkaa-Digital/arkaa-deploy/.github/workflows/java-build.yml@<deploy-ref>
+
+  image:
+    needs: build
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+    uses: Arkaa-Digital/arkaa-deploy/.github/workflows/image-build.yml@<deploy-ref>
+
+  scan:
+    needs: image
+    permissions:
+      contents: read
+      packages: read
+    uses: Arkaa-Digital/arkaa-deploy/.github/workflows/trivy-scan.yml@<deploy-ref>
+    with:
+      image: ${{ needs.image.outputs.image }}
+
+  release:
+    needs: scan
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: write
+    uses: Arkaa-Digital/arkaa-deploy/.github/workflows/release.yml@<deploy-ref>
+```
+
+## Web caller
+
+Use the platform example and replace the build job with the following.
+The image, scan, and release jobs use the same interface.
+
+```yaml
+  build:
+    uses: Arkaa-Digital/arkaa-deploy/.github/workflows/angular-build.yml@<deploy-ref>
+```
+
+Each caller's Dockerfile builds or copies its own application within the build
+context. The build jobs verify the application in independent workspaces.
+The image must be pushed before the scan can pull it by digest. Gate releases
+and deployments on the scan result. Grant the caller access to any existing
+private package through that package's Actions settings.
