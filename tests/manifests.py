@@ -1,0 +1,122 @@
+"""Check customer manifests against the schema and the deployment rules."""
+import copy
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import check_manifests  # noqa: E402
+
+
+def demo():
+    return yaml.safe_load((ROOT / "customers" / "demo.yaml").read_text())
+
+
+def errors_for(manifest, file_name="demo.yaml"):
+    return check_manifests.check(manifest, file_name)
+
+
+class ManifestTests(unittest.TestCase):
+    def assert_rejected(self, manifest, fragment, file_name="demo.yaml"):
+        errors = errors_for(manifest, file_name)
+        self.assertTrue(errors, "manifest was accepted")
+        self.assertTrue(any(fragment in error for error in errors), errors)
+
+    def test_demo_manifest_is_valid(self):
+        self.assertEqual(errors_for(demo()), [])
+
+    def test_every_customer_file_passes_the_command(self):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "check_manifests.py")],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("customers/demo.yaml: ok", result.stdout)
+
+    def test_command_fails_on_an_invalid_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bad = demo()
+            del bad["profile"]
+            (Path(folder) / "demo.yaml").write_text(yaml.safe_dump(bad))
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "check_manifests.py"), folder],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("'profile' is a required property", result.stdout)
+
+    def test_unknown_key_is_rejected(self):
+        manifest = demo()
+        manifest["replicas"] = 3
+        self.assert_rejected(manifest, "Additional properties are not allowed")
+
+    def test_unknown_profile_is_rejected(self):
+        manifest = demo()
+        manifest["profile"] = "hybrid"
+        self.assert_rejected(manifest, "'hybrid' is not one of")
+
+    def test_compact_and_edge_have_one_runtime(self):
+        for profile in ("compact", "edge"):
+            with self.subTest(profile=profile):
+                manifest = demo()
+                manifest["profile"] = profile
+                extra = copy.deepcopy(manifest["runtimes"][0])
+                extra["name"] = "second"
+                manifest["runtimes"][0]["modules"].remove("HUB")
+                extra["modules"] = ["HUB"]
+                manifest["runtimes"].append(extra)
+                self.assert_rejected(manifest, f"{profile} profile needs exactly one runtime")
+
+    def test_module_in_two_runtimes_is_rejected(self):
+        manifest = demo()
+        manifest["profile"] = "standard-saas"
+        extra = copy.deepcopy(manifest["runtimes"][0])
+        extra["name"] = "clinical"
+        extra["modules"] = ["PAT"]
+        manifest["runtimes"].append(extra)
+        self.assert_rejected(manifest, "module PAT is in more than one runtime")
+
+    def test_distributed_runs_one_module_per_runtime(self):
+        manifest = demo()
+        manifest["profile"] = "distributed"
+        self.assert_rejected(manifest, "distributed profile runs one module per runtime")
+
+    def test_images_must_be_pinned(self):
+        for image in (
+            "ghcr.io/arkaa-digital/arkaa-platform:latest",
+            "ghcr.io/arkaa-digital/arkaa-platform",
+        ):
+            with self.subTest(image=image):
+                manifest = demo()
+                manifest["runtimes"][0]["image"] = image
+                self.assert_rejected(manifest, "is not pinned")
+        manifest = demo()
+        manifest["web"]["image"] = "ghcr.io/arkaa-digital/arkaa-web:latest"
+        self.assert_rejected(manifest, "web image")
+
+    def test_digest_pinned_image_is_accepted(self):
+        manifest = demo()
+        manifest["runtimes"][0]["image"] = "ghcr.io/arkaa-digital/arkaa-platform@sha256:" + "a" * 64
+        self.assertEqual(errors_for(manifest), [])
+
+    def test_runtime_names_are_unique(self):
+        manifest = demo()
+        manifest["profile"] = "standard-saas"
+        extra = copy.deepcopy(manifest["runtimes"][0])
+        manifest["runtimes"][0]["modules"].remove("HUB")
+        extra["modules"] = ["HUB"]
+        manifest["runtimes"].append(extra)
+        self.assert_rejected(manifest, "runtime name compact is used more than once")
+
+    def test_file_name_matches_customer_code(self):
+        self.assert_rejected(demo(), "file name must be demo.yaml", file_name="other.yaml")
+
+
+if __name__ == "__main__":
+    unittest.main()

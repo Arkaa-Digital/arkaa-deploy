@@ -11,4 +11,8 @@ web. Caller cutover is pending in those repositories.
 DEP-005 adds a second package manager and optional post-test scripts to the
 web build, with fixture runs for both package managers.
 
+DEP-009 adds the customer manifest schema, a synthetic `customers/demo.yaml`,
+and a checker run on every pull request; see [manifests](manifests.md).
+DEP-003 builds the Helm charts and Argo CD skeleton on top of it.
+
 Next work is tracked in issues labelled `status:ready`.
