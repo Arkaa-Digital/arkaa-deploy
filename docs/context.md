@@ -11,4 +11,11 @@ web. Caller cutover is pending in those repositories.
 DEP-005 adds a second package manager and optional post-test scripts to the
 web build, with fixture runs for both package managers.
 
+DEP-007 adds `scripts/create-audit-partitions.sh`, which creates audit
+partitions 12 months ahead with the migration credentials and refuses a role
+without DDL rights. Locally it runs as `make audit-partitions`. In clusters,
+`k8s/audit-partitions-cronjob.yaml` runs it monthly until DEP-003 moves it into
+the charts. This is the production path, so the platform scheduler can be
+turned off (CORE-025).
+
 Next work is tracked in issues labelled `status:ready`.
