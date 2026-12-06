@@ -9,6 +9,9 @@ REALM = Path(__file__).resolve().parents[1] / "compose/keycloak/arkaa-dev-realm.
 WEB_ORIGIN = "http://localhost:4200"
 
 
+PLATFORM_AUDIENCE = "arkaa-platform"  # arkaa.security.audience in arkaa-platform
+
+
 def web_client_errors(realm):
     clients = [client for client in realm["clients"] if client["clientId"] == "arkaa-web"]
     if len(clients) != 1:
@@ -46,6 +49,11 @@ def web_client_errors(realm):
     for mapper in dev.get("protocolMappers", []):
         if mappers.get(mapper["name"], {}).get("config") != mapper["config"]:
             errors.append(f"missing claim mapper {mapper['name']}")
+    audience = [m for m in client.get("protocolMappers", []) if m.get("protocolMapper") == "oidc-audience-mapper"]
+    if [m.get("config", {}).get("included.custom.audience") for m in audience] != [PLATFORM_AUDIENCE] or (
+        audience[0]["config"].get("access.token.claim") != "true"
+    ):
+        errors.append(f"access tokens must carry the platform audience {PLATFORM_AUDIENCE}")
     return errors
 
 
@@ -90,6 +98,18 @@ class WebClientTest(unittest.TestCase):
 
     def test_keeps_the_tenant_claim_mapper(self):
         self.assert_rejected(lambda c: c.update(protocolMappers=[]), "tenant_id")
+
+    def test_requires_the_platform_audience(self):
+        without = lambda c: c.update(
+            protocolMappers=[m for m in c["protocolMappers"] if m["protocolMapper"] != "oidc-audience-mapper"]
+        )
+        self.assert_rejected(without, "platform audience")
+
+        def wrong(c):
+            for m in c["protocolMappers"]:
+                if m["protocolMapper"] == "oidc-audience-mapper":
+                    m["config"]["included.custom.audience"] = "other"
+        self.assert_rejected(wrong, "platform audience")
 
     def test_requires_exactly_one_web_client(self):
         realm = copy.deepcopy(self.realm)

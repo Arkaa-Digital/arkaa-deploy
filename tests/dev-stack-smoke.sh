@@ -73,6 +73,44 @@ assert authorize(**challenge)[0] == 200
 status, location = authorize()
 assert status == 302 and "error=invalid_request" in location, (status, location)
 assert authorize(**challenge, redirect_uri="http://localhost:4201")[0] == 400
+
+# Sign in through the web flow and check the access token the shell receives.
+import hashlib
+import html
+import http.cookiejar
+import re
+
+verifier = "dBjftJeZ4CVP-mJ92K9qpgWg3Dn9kwyH2LVbgLDNCe0"
+assert base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode() \
+    == challenge["code_challenge"]
+browser = urllib.request.build_opener(
+    urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirect
+)
+query = urllib.parse.urlencode({
+    "client_id": "arkaa-web", "response_type": "code", "scope": "openid",
+    "redirect_uri": "http://localhost:4200", **challenge,
+})
+with browser.open(f"{issuer}/protocol/openid-connect/auth?{query}", timeout=10) as response:
+    form = re.search(r'<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"', response.read().decode())
+assert form, "login form not found"
+credentials = urllib.parse.urlencode({"username": "doctor", "password": "dev-only-password"}).encode()
+try:
+    browser.open(html.unescape(form.group(1)), credentials, timeout=10)
+    raise AssertionError("sign-in did not redirect to the shell")
+except urllib.error.HTTPError as error:
+    location = error.headers.get("Location") or ""
+assert error.code == 302 and location.startswith("http://localhost:4200"), (error.code, location)
+code = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)["code"][0]
+body = urllib.parse.urlencode({
+    "grant_type": "authorization_code", "client_id": "arkaa-web", "code": code,
+    "redirect_uri": "http://localhost:4200", "code_verifier": verifier,
+}).encode()
+with urllib.request.urlopen(f"{issuer}/protocol/openid-connect/token", body, timeout=10) as response:
+    payload = json.load(response)["access_token"].split(".")[1]
+claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+audience = claims.get("aud") if isinstance(claims.get("aud"), list) else [claims.get("aud")]
+assert "arkaa-platform" in audience, claims.get("aud")
+assert claims["tenant_id"] == "00000000-0000-4000-8000-000000000001", claims
 PY
 
 COMPOSE_PROFILES=distributed make up

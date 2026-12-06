@@ -19,7 +19,7 @@ def workflow(name):
 class WorkflowTests(unittest.TestCase):
     def test_public_workflows(self):
         docs = (ROOT / "docs/workflows.md").read_text()
-        for name in ("java-build", "angular-build", "image-build", "trivy-scan", "release"):
+        for name in ("java-build", "angular-build", "image-build", "image-check", "trivy-scan", "release"):
             with self.subTest(name=name):
                 self.assertIn("workflow_call", workflow(name)["on"])
                 self.assertIn(f"/{name}.yml@", docs)
@@ -49,6 +49,33 @@ class WorkflowTests(unittest.TestCase):
         steps = scan["jobs"]["scan"]["steps"]
         trivy = next(step for step in steps if "trivy-action@" in step.get("uses", ""))
         self.assertEqual(trivy["with"]["exit-code"], "1")
+
+    def test_image_check_never_publishes(self):
+        check = workflow("image-check")
+        inputs = check["on"]["workflow_call"]["inputs"]
+        self.assertEqual(inputs["context"]["default"], ".")
+        self.assertEqual(inputs["dockerfile"]["default"], "Dockerfile")
+        job = check["jobs"]["check"]
+        self.assertEqual(job["permissions"], {"contents": "read"})
+        steps = job["steps"]
+        self.assertFalse([s for s in steps if "login-action@" in s.get("uses", "")])
+        build = next(s for s in steps if "build-push-action@" in s.get("uses", ""))
+        self.assertEqual(build["with"]["push"], "false")
+        self.assertEqual(build["with"]["load"], "true")
+        trivy = next(s for s in steps if "trivy-action@" in s.get("uses", ""))
+        self.assertEqual(trivy["with"]["image-ref"], build["with"]["tags"])
+        self.assertEqual(trivy["with"]["severity"], "HIGH,CRITICAL")
+        self.assertEqual(trivy["with"]["exit-code"], "1")
+        for step in steps:
+            if "uses" in step:
+                with self.subTest(uses=step["uses"]):
+                    self.assertRegex(step["uses"], r"@[0-9a-f]{40}$")
+
+    def test_image_check_self_test(self):
+        jobs = workflow("image-check-self-test")["jobs"]
+        self.assertEqual(jobs["check"]["uses"], "./.github/workflows/image-check.yml")
+        dockerfile = ROOT / jobs["check"]["with"]["dockerfile"]
+        self.assertTrue(dockerfile.is_file())
 
     def test_semver_release(self):
         script = workflow("release")["jobs"]["release"]["steps"][0]["run"]

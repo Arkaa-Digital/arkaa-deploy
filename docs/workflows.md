@@ -10,6 +10,7 @@ enable workflow access for the calling repositories in its Actions settings.
 | `java-build` | Java 25, Maven dependency cache, and `verify`. Uses the Maven wrapper when present. | `working-directory` defaults to the repository root. |
 | `angular-build` | Node.js 24, dependency caching, locked install, tests without watch mode, optional scripts, and a production build. | `working-directory` defaults to the repository root. `package-manager` defaults to `npm`. `extra-scripts` defaults to an empty list. |
 | `image-build` | Builds and pushes `ghcr.io/<owner>/<repo>:sha-<commit>`, with the repository path lowercased. | `context` and `dockerfile` default to `.` and `Dockerfile`. Optional `image-suffix` appends `-<suffix>` to the repository name. The `image` output includes the digest. |
+| `image-check` | Builds the image locally and scans it with the same HIGH/CRITICAL rule as `trivy-scan`. No registry login, no push, `contents: read` only. Use it on pull requests. | `context` and `dockerfile` default to `.` and `Dockerfile`. No outputs. |
 | `trivy-scan` | Fails on HIGH or CRITICAL image vulnerabilities, including findings without a fix. | Required `image` input is a GHCR digest reference. |
 | `release` | Publishes notes for an existing `vMAJOR.MINOR.PATCH` tag. Supports SemVer prereleases and build metadata. An existing release is left in place. | No inputs. Uses the caller's tag ref. |
 
@@ -86,3 +87,20 @@ context. The build jobs verify the application in independent workspaces.
 The image must be pushed before the scan can pull it by digest. Gate releases
 and deployments on the scan result. Grant the caller access to any existing
 private package through that package's Actions settings.
+
+## Image check on pull requests
+
+`image-build` and `trivy-scan` publish and scan on pushes. To prove on a pull
+request that the image builds and passes the scan, without publishing it, add:
+
+```yaml
+  image-check:
+    needs: verify
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: Arkaa-Digital/arkaa-deploy/.github/workflows/image-check.yml@<deploy-ref>
+```
+
+`Image check self-test` runs it on every pull request to this repository
+against `tests/fixtures/image-check`.

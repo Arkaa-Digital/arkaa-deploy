@@ -11,9 +11,11 @@ web. Caller cutover is pending in those repositories.
 DEP-005 adds a second package manager and optional post-test scripts to the
 web build, with fixture runs for both package managers.
 
+DEP-008 adds `image-check`, which builds and scans an image on pull requests
+without publishing it, with a self-test against a minimal fixture image.
 DEP-006 adds the public `arkaa-web` client for local shell sign-in (code flow
 with PKCE S256, localhost:4200 only) and a realm settings test in CI. Tokens
-carry `tenant_id` only; the audience, facility and permission claims that the
+carry `tenant_id` and the `arkaa-platform` audience; the facility and permission claims that the
 platform resource server reads are not seeded yet.
 
 Next work is tracked in issues labelled `status:ready`.
