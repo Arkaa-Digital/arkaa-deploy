@@ -6,12 +6,24 @@ The manifest is validated with check_manifests.py first; an invalid manifest ren
 """
 from pathlib import Path
 import argparse
+import re
 import sys
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_manifests import ROOT, check  # noqa: E402
+
+# Kubernetes object names (RFC 1123 label): must end with a letter or digit.
+NAME = re.compile(r"^[a-z]([a-z0-9-]*[a-z0-9])?$")
+
+
+def name_errors(manifest):
+    return [
+        f"runtimes: name {r['name']} must end with a letter or digit (used in Kubernetes object names)"
+        for r in manifest["runtimes"]
+        if not NAME.fullmatch(r["name"])
+    ]
 
 
 def values_for(manifest, runtime):
@@ -35,6 +47,7 @@ def main(argv):
         print(f"{args.manifest}: cannot read manifest: {error}")
         return 1
     errors = check(manifest, args.manifest.name) if isinstance(manifest, dict) else ["(root): not a mapping"]
+    errors = errors or name_errors(manifest)
     if errors:
         for error in errors:
             print(f"{args.manifest}: {error}")

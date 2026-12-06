@@ -50,6 +50,20 @@ class RenderCustomer(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(list(self.out.iterdir()), [])
 
+    def test_runtime_name_ending_in_hyphen_renders_nothing(self):
+        folder = Path(tempfile.mkdtemp())
+        try:
+            manifest = yaml.safe_load((ROOT / "customers" / "demo.yaml").read_text())
+            manifest["runtimes"][0]["name"] = "compact-"
+            path = folder / "demo.yaml"
+            path.write_text(yaml.safe_dump(manifest))
+            result = render(path, self.out)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("compact-", result.stdout)
+            self.assertEqual(list(self.out.iterdir()), [])
+        finally:
+            shutil.rmtree(folder)
+
 
 class ChartSource(unittest.TestCase):
     def test_no_secret_objects_or_inline_credentials(self):
