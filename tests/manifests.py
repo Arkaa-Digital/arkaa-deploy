@@ -95,10 +95,43 @@ class ManifestTests(unittest.TestCase):
             with self.subTest(image=image):
                 manifest = demo()
                 manifest["runtimes"][0]["image"] = image
-                self.assert_rejected(manifest, "is not pinned")
+                self.assert_rejected(manifest, "is not a valid pinned reference")
         manifest = demo()
         manifest["web"]["image"] = "ghcr.io/arkaa-digital/arkaa-web:latest"
         self.assert_rejected(manifest, "web image")
+
+    def test_malformed_references_are_rejected(self):
+        digest = "sha256:" + "a" * 64
+        for image in (
+            ":1.0.0",
+            "@" + digest,
+            "ghcr.io/:1.0.0",
+            "ghcr.io/Arkaa-Digital/arkaa-platform:1.0.0",
+            "ghcr.io//arkaa-platform:1.0.0",
+            "ghcr.io/arkaa digital/arkaa-platform:1.0.0",
+            "ghcr.io/arkaa-digital/arkaa-platform:-1.0",
+            "ghcr.io/arkaa-digital/arkaa-platform:1.0.0:2",
+            "ghcr.io/arkaa-digital/arkaa-platform@sha256:abc",
+            "ghcr.io/arkaa-digital/arkaa-platform@md5:" + "a" * 32,
+            "ghcr.io/arkaa-digital/arkaa-platform@" + digest + ":1.0.0",
+        ):
+            with self.subTest(image=image):
+                manifest = demo()
+                manifest["runtimes"][0]["image"] = image
+                self.assert_rejected(manifest, "is not a valid pinned reference")
+
+    def test_valid_reference_forms_are_accepted(self):
+        digest = "sha256:" + "b" * 64
+        for image in (
+            "ghcr.io/arkaa-digital/arkaa-platform:0.1.0",
+            "registry.local:5000/arkaa/platform_core:2026.12.06",
+            "arkaa-platform:1.0.0",
+            "ghcr.io/arkaa-digital/arkaa-platform:0.1.0@" + digest,
+        ):
+            with self.subTest(image=image):
+                manifest = demo()
+                manifest["runtimes"][0]["image"] = image
+                self.assertEqual(errors_for(manifest), [])
 
     def test_digest_pinned_image_is_accepted(self):
         manifest = demo()

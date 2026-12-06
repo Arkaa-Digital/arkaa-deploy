@@ -19,7 +19,7 @@ Rules checked on every pull request (`scripts/check_manifests.py`):
 - `compact` and `edge` have exactly one runtime.
 - `distributed` runs one module per runtime.
 - A module is in only one runtime, and runtime names are unique.
-- Images are pinned: a tag other than `latest`, or a digest.
+- Images are complete, valid references (registry, lowercase repository path) pinned by a tag other than `latest`, a `sha256` digest, or both.
 
 Check locally:
 

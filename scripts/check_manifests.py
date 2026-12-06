@@ -15,15 +15,26 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = json.loads((ROOT / "manifests" / "customer-manifest.schema.json").read_text())
 VALIDATOR = jsonschema.Draft202012Validator(SCHEMA)
 SINGLE_RUNTIME = ("compact", "edge")
-DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
-TAG = re.compile(r":([A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$")
+# Full image reference: optional registry host[:port], at least one lowercase path
+# component, then a tag, a digest, or both (OCI distribution reference grammar).
+_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+_HOST = r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*(?::[0-9]+)?/)"
+REFERENCE = re.compile(
+    rf"^(?P<name>{_HOST}?{_COMPONENT}(?:/{_COMPONENT})*)"
+    r"(?::(?P<tag>[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}))?"
+    r"(?:@(?P<digest>sha256:[0-9a-f]{64}))?$"
+)
 
 
 def pinned(image):
-    if DIGEST.search(image):
+    """True when the whole reference is valid and fixed by a non-latest tag or a digest."""
+    match = REFERENCE.match(image)
+    if not match:
+        return False
+    if match.group("digest"):
         return True
-    tag = TAG.search(image.rsplit("/", 1)[-1])
-    return bool(tag) and tag.group(1) != "latest"
+    tag = match.group("tag")
+    return bool(tag) and tag != "latest"
 
 
 def check(manifest, file_name):
@@ -56,12 +67,12 @@ def check(manifest, file_name):
                 errors.append(f"module {module} is in more than one runtime ({seen[module]}, {runtime['name']})")
             seen.setdefault(module, runtime["name"])
         if not pinned(runtime["image"]):
-            errors.append(f"runtime {runtime['name']} image {runtime['image']} is not pinned")
+            errors.append(f"runtime {runtime['name']} image {runtime['image']} is not a valid pinned reference")
     names = [runtime["name"] for runtime in runtimes]
     for name in sorted({n for n in names if names.count(n) > 1}):
         errors.append(f"runtime name {name} is used more than once")
     if not pinned(manifest["web"]["image"]):
-        errors.append(f"web image {manifest['web']['image']} is not pinned")
+        errors.append(f"web image {manifest['web']['image']} is not a valid pinned reference")
     return errors
 
 
