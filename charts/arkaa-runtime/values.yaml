@@ -14,3 +14,14 @@ resources:
 secrets:
   database: {name: arkaa-database}
   identity: {name: arkaa-identity}
+  migration: {name: arkaa-migration-db}
+# Monthly audit_log partitions 12 months ahead (DEP-007), run with the migration credentials
+# from the Secret secrets.migration (PGHOST, PGDATABASE, PGUSER, PGPASSWORD). Enable it in the
+# one runtime that runs the migrations.
+auditPartitions:
+  enabled: false
+  schedule: "17 1 1 * *"
+  image: postgres:17
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 250m, memory: 256Mi}
