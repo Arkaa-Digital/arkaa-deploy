@@ -22,13 +22,13 @@ _HOST = r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0
 REFERENCE = re.compile(
     rf"^(?P<name>{_HOST}?{_COMPONENT}(?:/{_COMPONENT})*)"
     r"(?::(?P<tag>[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}))?"
-    r"(?:@(?P<digest>sha256:[0-9a-f]{64}))?$"
+    r"(?:@(?P<digest>sha256:[0-9a-f]{64}))?"
 )
 
 
 def pinned(image):
     """True when the whole reference is valid and fixed by a non-latest tag or a digest."""
-    match = REFERENCE.match(image)
+    match = REFERENCE.fullmatch(image)
     if not match:
         return False
     if match.group("digest"):

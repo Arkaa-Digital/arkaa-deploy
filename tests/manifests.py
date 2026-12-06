@@ -114,6 +114,10 @@ class ManifestTests(unittest.TestCase):
             "ghcr.io/arkaa-digital/arkaa-platform@sha256:abc",
             "ghcr.io/arkaa-digital/arkaa-platform@md5:" + "a" * 32,
             "ghcr.io/arkaa-digital/arkaa-platform@" + digest + ":1.0.0",
+            "ghcr.io/arkaa-digital/arkaa-platform:1.0.0\n",
+            "ghcr.io/arkaa-digital/arkaa-platform:1.0.0 ",
+            " ghcr.io/arkaa-digital/arkaa-platform:1.0.0",
+            "ghcr.io/arkaa-digital/arkaa-platform@" + digest + "\n",
         ):
             with self.subTest(image=image):
                 manifest = demo()

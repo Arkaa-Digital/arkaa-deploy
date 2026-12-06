@@ -33,6 +33,12 @@ have the dummy password `dev-only-password`. The public `arkaa-dev` client accep
 password grants for local token tests. The admin console uses the separate
 `KC_BOOTSTRAP_ADMIN_*` account defined in `.env`.
 
+Audit records live in monthly partitions that the runtime role cannot create.
+After the platform has migrated `auditservice`, run `make audit-partitions` to
+create the current month and the next 12 with the database owner credentials
+from `.env`. The step is safe to repeat. `bash tests/audit-partitions.sh` checks it
+against any PostgreSQL server reachable through the `PG*` variables.
+
 `make down` stops both profiles and preserves volumes. **`make reset` deletes
 all stack volumes**, including database, realm, email, object, cache, and Kafka data.
 Run `make up` again to start with fresh data and reimport the realm.

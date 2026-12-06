@@ -13,6 +13,12 @@ web build, with fixture runs for both package managers.
 
 DEP-008 adds `image-check`, which builds and scans an image on pull requests
 without publishing it, with a self-test against a minimal fixture image.
+DEP-007 adds `scripts/create-audit-partitions.sh`, which creates audit
+partitions 12 months ahead with the migration credentials and refuses a role
+without DDL rights. Locally it runs as `make audit-partitions`. In clusters,
+`k8s/audit-partitions-cronjob.yaml` runs it monthly until DEP-003 moves it into
+the charts. This is the production path, so the platform scheduler can be
+turned off (CORE-025).
 DEP-009 adds the customer manifest schema, a synthetic `customers/demo.yaml`,
 and a checker run on every pull request; see [manifests](manifests.md).
 DEP-003 builds the Helm charts and Argo CD skeleton on top of it.
