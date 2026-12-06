@@ -24,6 +24,15 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn("workflow_call", workflow(name)["on"])
                 self.assertIn(f"/{name}.yml@", docs)
 
+    def test_runner_version(self):
+        for path in (ROOT / ".github/workflows").iterdir():
+            if path.suffix not in (".yml", ".yaml"):
+                continue
+            for name, job in yaml.load(path.read_text(), Loader=yaml.BaseLoader)["jobs"].items():
+                if "uses" not in job:
+                    with self.subTest(workflow=path.name, job=name):
+                        self.assertEqual(job["runs-on"], "ubuntu-24.04")
+
     def test_runtime_versions(self):
         for name, version in (("java", "25"), ("node", "24")):
             job = "java-build" if name == "java" else "angular-build"
