@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Arkaa-Digital/arkaa-deploy/manifests/customer-manifest.schema.json",
+  "title": "Arkaa customer manifest",
+  "description": "One file per customer in customers/. A release is a version bump here; a rollback is a revert.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["customer", "profile", "ring", "web", "runtimes"],
+  "properties": {
+    "customer": {
+      "description": "Customer code; also the file name without .yaml.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,39}$"
+    },
+    "profile": {
+      "description": "Deployment profile from guide section 8.4.",
+      "enum": ["compact", "standard-saas", "distributed", "edge"]
+    },
+    "ring": {
+      "description": "Rollout ring from guide section 17.1.",
+      "enum": ["internal", "pilot", "general"]
+    },
+    "web": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image"],
+      "properties": {
+        "image": { "$ref": "#/$defs/image" }
+      }
+    },
+    "runtimes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "image", "modules"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$" },
+          "image": { "$ref": "#/$defs/image" },
+          "modules": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[A-Z]{2,5}$" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "image": {
+      "description": "Container image reference; pinning is checked by scripts/check_manifests.py.",
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

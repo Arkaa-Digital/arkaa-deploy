@@ -24,4 +24,8 @@ with PKCE S256, localhost:4200 only) and a realm settings test in CI. Tokens
 carry `tenant_id` and the `arkaa-platform` audience; the facility and permission claims that the
 platform resource server reads are not seeded yet.
 
+DEP-009 adds the customer manifest schema, a synthetic `customers/demo.yaml`,
+and a checker run on every pull request; see [manifests](manifests.md).
+DEP-003 builds the Helm charts and Argo CD skeleton on top of it.
+
 Next work is tracked in issues labelled `status:ready`.

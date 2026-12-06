@@ -2,6 +2,8 @@
 
 Docker Compose dev stack, reusable CI workflows, Helm charts, customer manifests.
 
+Customer manifests live in `customers/`; see [docs/manifests.md](docs/manifests.md).
+
 ## Local development
 
 Install Docker with the Compose v2 plugin and GNU Make, then run `make up`.
