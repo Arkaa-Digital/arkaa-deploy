@@ -1,0 +1,23 @@
+name: Angular build self-test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  default-build:
+    uses: ./.github/workflows/angular-build.yml
+    with:
+      working-directory: tests/fixtures/angular-build/npm
+
+  alternate-build:
+    uses: ./.github/workflows/angular-build.yml
+    with:
+      working-directory: tests/fixtures/angular-build/pnpm
+      package-manager: pnpm
+      extra-scripts: lint format:check e2e

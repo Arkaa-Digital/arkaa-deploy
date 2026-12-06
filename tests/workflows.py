@@ -31,6 +31,14 @@ class WorkflowTests(unittest.TestCase):
             setup = next(step for step in steps if f"actions/setup-{name}@" in step.get("uses", ""))
             self.assertEqual(setup["with"][f"{name}-version"], version)
 
+    def test_angular_build_inputs(self):
+        inputs = workflow("angular-build")["on"]["workflow_call"]["inputs"]
+        self.assertEqual(inputs["package-manager"]["default"], "npm")
+        self.assertEqual(inputs["extra-scripts"]["default"], "")
+        docs = (ROOT / "docs/workflows.md").read_text()
+        self.assertIn("package-manager: pnpm", docs)
+        self.assertIn("extra-scripts: lint format:check e2e", docs)
+
     def test_image_handoff(self):
         image = workflow("image-build")
         self.assertIn("image", image["on"]["workflow_call"]["outputs"])

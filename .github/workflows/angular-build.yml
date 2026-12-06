@@ -4,27 +4,89 @@ on:
   workflow_call:
     inputs:
       working-directory:
-        description: Directory containing package-lock.json
+        description: Directory containing the project and its lockfile
         type: string
         default: '.'
+      package-manager:
+        description: Package manager to use (npm or pnpm)
+        type: string
+        default: npm
+      extra-scripts:
+        description: Space-separated scripts to run after tests
+        type: string
+        default: ''
 
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      PACKAGE_MANAGER: ${{ inputs.package-manager }}
+      EXTRA_SCRIPTS: ${{ inputs.extra-scripts }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Validate package manager
+        run: |
+          case "$PACKAGE_MANAGER" in
+            npm|pnpm) ;;
+            *) echo 'package-manager must be npm or pnpm' >&2; exit 1 ;;
+          esac
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
-      - name: Install, test, and build
-        working-directory: ${{ inputs.working-directory }}
+          package-manager-cache: false
+          cache: ${{ inputs.package-manager == 'npm' && 'npm' || '' }}
+          cache-dependency-path: ${{ inputs.package-manager == 'npm' && format('{0}/package-lock.json', inputs.working-directory) || '' }}
+      - name: Enable package manager and locate store
+        if: inputs.package-manager == 'pnpm'
+        id: store
         run: |
-          npm ci
-          npm test -- --watch=false
-          npm run build
+          corepack enable pnpm
+          store_path=$(pnpm store path)
+          echo "path=$store_path" >> "$GITHUB_OUTPUT"
+      - name: Cache package store
+        if: inputs.package-manager == 'pnpm'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles(format('{0}/pnpm-lock.yaml', inputs.working-directory)) }}
+      - name: Install, test, and build
+        run: |
+          if [[ "$PACKAGE_MANAGER" == pnpm ]]; then
+            pnpm install --frozen-lockfile
+            pnpm test -- --watch=false
+          else
+            npm ci
+            npm test -- --watch=false
+          fi
+
+          read -r -a scripts <<< "$EXTRA_SCRIPTS"
+          for script in "${scripts[@]}"; do
+            if [[ "$script" == e2e ]]; then
+              if [[ "$PACKAGE_MANAGER" == pnpm ]]; then
+                pnpm exec playwright install --with-deps
+              else
+                npm exec --no -- playwright install --with-deps
+              fi
+              break
+            fi
+          done
+          for script in "${scripts[@]}"; do
+            if [[ "$script" == -* ]]; then
+              echo 'Extra script names must not start with a hyphen' >&2
+              exit 1
+            fi
+            "$PACKAGE_MANAGER" run "$script"
+          done
+
+          if [[ "$PACKAGE_MANAGER" == pnpm ]]; then
+            pnpm build
+          else
+            npm run build
+          fi

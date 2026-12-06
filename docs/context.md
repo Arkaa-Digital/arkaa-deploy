@@ -8,4 +8,7 @@ DEP-002 provides reusable build, image publishing, scanning, and tagged release
 jobs. The [workflow guide](workflows.md) has caller examples for platform and
 web. Caller cutover is pending in those repositories.
 
+DEP-005 adds a second package manager and optional post-test scripts to the
+web build, with fixture runs for both package managers.
+
 Next work is tracked in issues labelled `status:ready`.

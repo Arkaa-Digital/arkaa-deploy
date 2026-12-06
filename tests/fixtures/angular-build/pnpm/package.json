@@ -1,0 +1,15 @@
+{
+  "name": "alternate-build-fixture",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "test": "node ../check.cjs test",
+    "lint": "node ../check.cjs lint",
+    "format:check": "node ../check.cjs format:check",
+    "e2e": "node browser.cjs && node ../check.cjs e2e",
+    "build": "node ../check.cjs build"
+  },
+  "devDependencies": {
+    "playwright": "1.58.2"
+  }
+}

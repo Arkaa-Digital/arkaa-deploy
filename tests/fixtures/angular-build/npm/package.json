@@ -1,0 +1,8 @@
+{
+  "name": "default-build-fixture",
+  "private": true,
+  "scripts": {
+    "test": "node ../check.cjs test",
+    "build": "node ../check.cjs build"
+  }
+}
