@@ -1,0 +1,41 @@
+# Keeps audit_log partitions 12 months ahead with the migration credentials.
+# DEP-003 turns this into chart values; until then apply it per namespace after
+#   kubectl create configmap audit-partitions-script --from-file=scripts/create-audit-partitions.sh
+# and a Secret named arkaa-migration-db holding PGHOST, PGDATABASE, PGUSER and PGPASSWORD.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: audit-partitions
+spec:
+  schedule: "17 1 1 * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 3
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+          containers:
+            - name: create-audit-partitions
+              image: postgres:17
+              command: ["bash", "/scripts/create-audit-partitions.sh"]
+              envFrom:
+                - secretRef:
+                    name: arkaa-migration-db
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: audit-partitions-script
