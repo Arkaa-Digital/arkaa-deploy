@@ -30,3 +30,18 @@ python3 -m venv .venv && .venv/bin/pip install PyYAML==6.0.3 jsonschema==4.25.1
 ```
 
 `customers/demo.yaml` is a synthetic compact customer for demos and tests.
+
+## Rendering runtimes (DEP-010)
+
+`scripts/render_customer.py customers/<name>.yaml [--out DIR]` validates the manifest
+with the same checks as `scripts/check_manifests.py`; an invalid manifest exits non-zero
+and writes nothing. A valid one gets one `<runtime>.values.yaml` per runtime (default
+folder `build/<customer>/`, ignored by git) with `name`, `customer`, `profile`, the pinned
+`image` and the `modules` list. Install a runtime with
+`helm template arkaa-compact charts/arkaa-runtime -f build/demo/compact.values.yaml`.
+
+The chart never contains credentials. It expects two Secrets in the namespace,
+named by `secrets.database.name` (default `arkaa-database`) and
+`secrets.identity.name` (default `arkaa-identity`), and loads them with `envFrom`.
+DEP-003 will point one Argo CD application per runtime at this chart and these
+values files.

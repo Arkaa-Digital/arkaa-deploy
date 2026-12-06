@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.name }}-modules
+  labels:
+    {{- include "arkaa-runtime.labels" . | nindent 4 }}
+data:
+  ARKAA_MODULES: {{ join "," .Values.modules | quote }}
+  ARKAA_PROFILE: {{ .Values.profile | quote }}
