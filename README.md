@@ -31,6 +31,12 @@ have the dummy password `dev-only-password`. The public `arkaa-dev` client accep
 password grants for local token tests. The admin console uses the separate
 `KC_BOOTSTRAP_ADMIN_*` account defined in `.env`.
 
+Audit records live in monthly partitions that the runtime role cannot create.
+After the platform has migrated `auditservice`, run `make audit-partitions` to
+create the current month and the next 12 with the database owner credentials
+from `.env`. The step is safe to repeat. `bash tests/audit-partitions.sh` checks it
+against any PostgreSQL server reachable through the `PG*` variables.
+
 The public `arkaa-web` client serves the web shell at `http://localhost:4200`.
 It allows only the authorization code flow with PKCE `S256` and redirects only to
 that address. Run `make up`, start the shell, and sign in as any seeded user. An

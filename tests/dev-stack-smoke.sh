@@ -98,8 +98,8 @@ try:
     browser.open(html.unescape(form.group(1)), credentials, timeout=10)
     raise AssertionError("sign-in did not redirect to the shell")
 except urllib.error.HTTPError as error:
-    location = error.headers.get("Location") or ""
-assert error.code == 302 and location.startswith("http://localhost:4200"), (error.code, location)
+    status, location = error.code, error.headers.get("Location") or ""
+assert status == 302 and location.startswith("http://localhost:4200"), (status, location)
 code = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)["code"][0]
 body = urllib.parse.urlencode({
     "grant_type": "authorization_code", "client_id": "arkaa-web", "code": code,
