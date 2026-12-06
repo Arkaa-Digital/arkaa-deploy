@@ -102,5 +102,69 @@ class ChartSource(unittest.TestCase):
             shutil.rmtree(out)
 
 
+APPLICATION_REQUIRED = {"apiVersion", "kind", "metadata", "spec"}
+SPEC_REQUIRED = {"project", "source", "destination"}
+
+
+def assert_application(case, doc):
+    """Minimal structural check of an Argo CD Application (argoproj.io/v1alpha1)."""
+    case.assertTrue(APPLICATION_REQUIRED <= set(doc), doc)
+    case.assertEqual(doc["apiVersion"], "argoproj.io/v1alpha1")
+    case.assertEqual(doc["kind"], "Application")
+    case.assertRegex(doc["metadata"]["name"], r"^[a-z]([a-z0-9-]*[a-z0-9])?$")
+    case.assertTrue(SPEC_REQUIRED <= set(doc["spec"]), doc["spec"])
+    case.assertTrue({"repoURL", "path", "targetRevision"} <= set(doc["spec"]["source"]))
+    case.assertTrue({"server", "namespace"} <= set(doc["spec"]["destination"]))
+
+
+class AppOfApps(unittest.TestCase):
+    """DEP-011: one root Application and one child per runtime, rendered from every manifest."""
+
+    def setUp(self):
+        self.out = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.out)
+
+    def test_every_manifest_renders_a_root_and_one_child_per_runtime(self):
+        manifests = sorted((ROOT / "customers").glob("*.yaml"))
+        self.assertTrue(manifests)
+        for path in manifests:
+            with self.subTest(manifest=path.name):
+                out = self.out / path.stem
+                result = render(path, out)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                manifest = yaml.safe_load(path.read_text())
+                customer = manifest["customer"]
+                apps = out / "argocd"
+                root = yaml.safe_load((apps / "root.yaml").read_text())
+                assert_application(self, root)
+                self.assertEqual(root["metadata"]["name"], f"arkaa-{customer}")
+                self.assertEqual(root["spec"]["source"]["path"], f"build/{customer}/argocd")
+                children = sorted(p.name for p in apps.glob("*.yaml") if p.name != "root.yaml")
+                self.assertEqual(children, sorted(f"{r['name']}.yaml" for r in manifest["runtimes"]))
+                for runtime in manifest["runtimes"]:
+                    child = yaml.safe_load((apps / f"{runtime['name']}.yaml").read_text())
+                    assert_application(self, child)
+                    self.assertEqual(child["metadata"]["name"], f"arkaa-{customer}-{runtime['name']}")
+                    self.assertEqual(child["spec"]["source"]["path"], "charts/arkaa-runtime")
+                    self.assertEqual(child["spec"]["destination"]["namespace"], f"arkaa-{customer}")
+                    values = yaml.safe_load((out / f"{runtime['name']}.values.yaml").read_text())
+                    self.assertEqual(child["spec"]["source"]["helm"]["valuesObject"], values)
+
+    def test_no_cluster_urls_or_credentials_in_the_output(self):
+        self.assertEqual(render(ROOT / "customers" / "demo.yaml", self.out).returncode, 0)
+        for path in (self.out / "argocd").glob("*.yaml"):
+            doc = yaml.safe_load(path.read_text())
+            with self.subTest(app=path.name):
+                self.assertEqual(doc["spec"]["destination"]["server"], "https://kubernetes.default.svc")
+                self.assertNotRegex(path.read_text().lower(), r"password|token|secret\s*:")
+
+    def test_invalid_manifest_renders_no_applications(self):
+        result = render(ROOT / "tests" / "fixtures" / "render" / "broken.yaml", self.out)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.out / "argocd").exists())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

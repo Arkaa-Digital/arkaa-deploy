@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Write one arkaa-runtime Helm values file per runtime of a customer manifest.
 
-Usage: scripts/render_customer.py customers/<name>.yaml [--out DIR]   (default: build/<name>/)
+Usage: scripts/render_customer.py customers/<name>.yaml [--out DIR] [--repo-url URL] [--revision REF]
+(default out: build/<name>/). Also writes an Argo CD app-of-apps to <out>/argocd/: root.yaml
+points at build/<name>/argocd; one child Application per runtime installs charts/arkaa-runtime
+with that runtime's values inline. Everything is in-cluster (https://kubernetes.default.svc) in
+namespace arkaa-<name>; no cluster URLs or credentials are written.
 The manifest is validated with check_manifests.py first; an invalid manifest renders nothing.
 """
 from pathlib import Path
@@ -36,10 +40,55 @@ def values_for(manifest, runtime):
     }
 
 
+REPO_URL = "https://github.com/Arkaa-Digital/arkaa-deploy.git"
+IN_CLUSTER = "https://kubernetes.default.svc"
+
+
+def application(name, namespace, source):
+    return {
+        "apiVersion": "argoproj.io/v1alpha1",
+        "kind": "Application",
+        "metadata": {"name": name, "namespace": "argocd"},
+        "spec": {
+            "project": "default",
+            "source": source,
+            "destination": {"server": IN_CLUSTER, "namespace": namespace},
+            "syncPolicy": {"syncOptions": ["CreateNamespace=true"]},
+        },
+    }
+
+
+def applications(manifest, repo_url, revision):
+    """Root app-of-apps plus one child Application per runtime, keyed by file name."""
+    customer = manifest["customer"]
+    namespace = f"arkaa-{customer}"
+    apps = {
+        "root.yaml": application(
+            f"arkaa-{customer}",
+            "argocd",
+            {"repoURL": repo_url, "targetRevision": revision, "path": f"build/{customer}/argocd"},
+        )
+    }
+    for runtime in manifest["runtimes"]:
+        apps[f"{runtime['name']}.yaml"] = application(
+            f"arkaa-{customer}-{runtime['name']}",
+            namespace,
+            {
+                "repoURL": repo_url,
+                "targetRevision": revision,
+                "path": "charts/arkaa-runtime",
+                "helm": {"valuesObject": values_for(manifest, runtime)},
+            },
+        )
+    return apps
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--repo-url", default=REPO_URL)
+    parser.add_argument("--revision", default="main")
     args = parser.parse_args(argv)
     try:
         manifest = yaml.safe_load(args.manifest.read_text())
@@ -57,6 +106,12 @@ def main(argv):
     for runtime in manifest["runtimes"]:
         path = out / f"{runtime['name']}.values.yaml"
         path.write_text(yaml.safe_dump(values_for(manifest, runtime), sort_keys=False))
+        print(f"wrote {path}")
+    apps_dir = out / "argocd"
+    apps_dir.mkdir(exist_ok=True)
+    for file_name, app in applications(manifest, args.repo_url, args.revision).items():
+        path = apps_dir / file_name
+        path.write_text(yaml.safe_dump(app, sort_keys=False))
         print(f"wrote {path}")
     return 0
 

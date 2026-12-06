@@ -40,6 +40,17 @@ folder `build/<customer>/`, ignored by git) with `name`, `customer`, `profile`, 
 `image` and the `modules` list. Install a runtime with
 `helm template arkaa-compact charts/arkaa-runtime -f build/demo/compact.values.yaml`.
 
+## Argo CD app-of-apps (DEP-011)
+
+The same command writes `<out>/argocd/`: `root.yaml` (Application `arkaa-<customer>`, which
+syncs the folder `build/<customer>/argocd`) and one `<runtime>.yaml` per runtime (Application
+`arkaa-<customer>-<runtime>`, chart `charts/arkaa-runtime`, that runtime's values inline as
+`helm.valuesObject`). All Applications target the cluster Argo CD runs in
+(`https://kubernetes.default.svc`), namespace `arkaa-<customer>`; no cluster URL or credential is
+written. `--repo-url` and `--revision` (defaults: this repository, `main`) name the Git source the
+rendered folder is published to; `build/` is ignored here, so the release step commits it to that
+source. Apply once with `kubectl apply -n argocd -f build/<customer>/argocd/root.yaml`.
+
 The chart never contains credentials. It expects two Secrets in the namespace,
 named by `secrets.database.name` (default `arkaa-database`) and
 `secrets.identity.name` (default `arkaa-identity`), and loads them with `envFrom`.
