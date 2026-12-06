@@ -1,32 +1,38 @@
-# AGENTS.md - rules for Claude, Codex and humans (same file in every Arkaa repo)
+# AGENTS.md - working rules for every contributor (same file in every Arkaa repo)
 
-Read this file and docs/context.md before anything else. Do not load the whole guide; open only what your issue links.
+Read this file and docs/context.md first. The binding standards are in Arkaa-Digital/arkaa-docs `docs/standards/` (00 principles, 01 frontend, 02 backend, 03 database) with agreed deviations in ADR-026, ADR-027 and ADR-028. A change that breaks a standard is rejected. Open only the specs your issue links.
 
 ## What this repo is
-See README.md (one paragraph) and docs/context.md (current state, updated by every story).
+See README.md and docs/context.md (current state, updated by every story).
+
+## Teams
+- `squad:alpha`: web (arkaa-web), docs, operations, deploy.
+- `squad:beta`: Java platform (arkaa-platform, module template).
+- Two-key rule: a PR merges only when CI is green and a reviewer from the OTHER squad has reviewed it with no blocking findings ("Review (squad alpha):" / "Review (squad beta):").
 
 ## How you pick work
-1. Work only on the GitHub issue you were given, or the top issue labelled `status:ready` + your lane (`lane:claude` or `lane:codex`) in THIS repo.
-2. Move it to `status:in-progress` and assign yourself (comment "taken by <agent> <date>").
-3. One issue = one branch `story/<ID>-<short-slug>` = one pull request. Keep the diff under ~400 lines; if bigger, split and say so in the issue.
+1. Take the lowest-ID issue in your squad labelled `status:ready`, without `needs-human` or `hold:design`, with no open PR and no branch commit in the last 60 minutes.
+2. Label it `status:in-progress` (labels only, no claim comments).
+3. One issue = one branch `feature/<ID>-<slug>` (or `fix/<ID>-<slug>`) = one pull request. Keep the diff under ~400 lines; split if bigger.
 
 ## How you build
-- Tests first from the acceptance criteria. A story is done when CI is green, not when it compiles.
-- Follow conventions in arkaa-docs/conventions (layout, naming, API, events, database). Hexagonal layout; domain has no framework imports.
-- Contract first: change contracts/openapi.yaml or asyncapi.yaml before code. Never break a published contract.
-- Database: Flyway, forward-only, schema = <name>service, tables per the data dictionary, audit columns always.
-- No secrets in code. No personal data in logs, fixtures or prompts (use synthetic data).
+- Tests first from the acceptance criteria. Done = CI green and Definition of Done in standards/00 §6 met.
+- Commits and squash titles use Conventional Commits with the story ID: `feat(<scope>): <ID> <summary>`.
+- Contract first: change the OpenAPI/AsyncAPI contract before code; never break a published contract.
+- Database: Flyway, forward-only, schema `<name>_service`, migrations `V<yyyyMMddHHmm>__<verb>_<object>.sql`, mandatory columns and RLS per standards/03.
+- Frontend: plug-in model per ADR-027; inside, the layout and rules of standards/01. Screens labelled `hold:design` wait for the approved design.
+- No secrets in code. No personal data in code, fixtures, logs or examples (synthetic data only).
+- Neutral engineering language everywhere; commit identity "Arkaa Engineering <engineering@arkaadigital.com>".
 
-## When you are stuck (never guess on clinical, financial or security rules)
-- Write the question in the issue, add label `status:blocked` + `needs-human`, stop, and pick the next ready issue.
-- Two red CI runs with the same cause: stop, paste the error in the issue, label `status:blocked`.
+## When you are stuck (never guess clinical, financial or security rules)
+- Write the question with a recommended answer in the issue, add `status:blocked` + `needs-human`, then take the next ready issue.
+- Two red CI runs with the same cause: paste the error in the issue, label `status:blocked`.
 
 ## Finishing
-- PR title `<ID> <title>`, body uses the PR template, links the issue (`Closes #n`).
-- Update docs/context.md (max 1 page: what exists now, what is next).
-- Append 5 lines to arkaa-docs/ops/agent-log.md via PR comment summary: story, result, PR, time, open questions.
-- Label PR `auto-merge-ok` only if the issue does not carry `needs-human`.
+- PR title `feat(<scope>): <ID> <title>`, body links the issue (`Closes Arkaa-Digital/<repo>#<n>`) and lists 2-5 demo steps.
+- Update docs/context.md (max one page: what exists now, what is next).
+- `approval:pramod` PRs are never merged by contributors.
 
 ## Never
-- Edit another repo, CI config, AGENTS.md, released migrations or contracts unless the issue says so.
-- Merge your own PR without the other agent's review. Force-push to main. Disable tests.
+- Edit another repo or released contracts unless the issue says so.
+- Merge your own PR. Force-push to main. Disable or skip tests.
