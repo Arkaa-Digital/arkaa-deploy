@@ -5,7 +5,13 @@
   "description": "One file per customer in customers/. A release is a version bump here; a rollback is a revert.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["customer", "profile", "ring", "web", "runtimes"],
+  "required": [
+    "customer",
+    "profile",
+    "ring",
+    "web",
+    "runtimes"
+  ],
   "properties": {
     "customer": {
       "description": "Customer code; also the file name without .yaml.",
@@ -14,18 +20,49 @@
     },
     "profile": {
       "description": "Deployment profile from guide section 8.4.",
-      "enum": ["compact", "standard-saas", "distributed", "edge"]
+      "enum": [
+        "compact",
+        "standard-saas",
+        "distributed",
+        "edge"
+      ]
     },
     "ring": {
       "description": "Rollout ring from guide section 17.1.",
-      "enum": ["internal", "pilot", "general"]
+      "enum": [
+        "internal",
+        "pilot",
+        "general"
+      ]
     },
     "web": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["image"],
+      "required": [
+        "image",
+        "authority",
+        "clientId",
+        "apiBaseUrl"
+      ],
       "properties": {
-        "image": { "$ref": "#/$defs/image" }
+        "image": {
+          "$ref": "#/$defs/image"
+        },
+        "authority": {
+          "type": "string",
+          "pattern": "^https?://[^\\s]+$",
+          "description": "OIDC issuer the web shell signs in against."
+        },
+        "clientId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Public OIDC client of the web shell."
+        },
+        "apiBaseUrl": {
+          "type": "string",
+          "pattern": "^(/|https://)[^\\s]*$",
+          "description": "Base URL of the Arkaa API as seen from the browser."
+        }
       }
     },
     "runtimes": {
@@ -34,15 +71,27 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "image", "modules"],
+        "required": [
+          "name",
+          "image",
+          "modules"
+        ],
         "properties": {
-          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$" },
-          "image": { "$ref": "#/$defs/image" },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,39}$"
+          },
+          "image": {
+            "$ref": "#/$defs/image"
+          },
           "modules": {
             "type": "array",
             "minItems": 1,
             "uniqueItems": true,
-            "items": { "type": "string", "pattern": "^[A-Z]{2,5}$" }
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,5}$"
+            }
           }
         }
       }

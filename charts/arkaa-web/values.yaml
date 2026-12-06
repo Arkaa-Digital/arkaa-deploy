@@ -1,0 +1,15 @@
+# Defaults; scripts/render_customer.py writes web.values.yaml (name, customer, image, config)
+# from customers/<name>.yaml.
+name: arkaa-web
+customer: ""
+image: ""
+port: 8080
+replicas: 1
+# Served as /assets/config.json; read by the shell before Angular starts (WEB-022).
+config:
+  authority: ""
+  clientId: ""
+  apiBaseUrl: ""
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {cpu: 250m, memory: 128Mi}

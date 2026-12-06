@@ -1,0 +1,6 @@
+apiVersion: v2
+name: arkaa-web
+description: The Arkaa web shell (static files behind nginx) with its runtime config from a customer manifest.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
