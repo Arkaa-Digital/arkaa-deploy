@@ -19,6 +19,7 @@ python3 - "$issuer" <<'PY'
 import base64
 import json
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -45,6 +46,33 @@ for role in sorted(roles):
     assert claims["iss"] == issuer, claims["iss"]
     assert claims["tenant_id"] == "00000000-0000-4000-8000-000000000001", role
     assert role in claims["realm_access"]["roles"], role
+
+# The web shell client: code flow with PKCE S256 only, local shell redirect only.
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def authorize(**extra):
+    query = urllib.parse.urlencode({
+        "client_id": "arkaa-web", "response_type": "code", "scope": "openid",
+        "redirect_uri": "http://localhost:4200", **extra,
+    })
+    try:
+        with urllib.request.build_opener(NoRedirect).open(
+            f"{issuer}/protocol/openid-connect/auth?{query}", timeout=10
+        ) as response:
+            return response.status, ""
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers.get("Location") or ""
+
+
+challenge = {"code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+             "code_challenge_method": "S256"}
+assert authorize(**challenge)[0] == 200
+status, location = authorize()
+assert status == 302 and "error=invalid_request" in location, (status, location)
+assert authorize(**challenge, redirect_uri="http://localhost:4201")[0] == 400
 PY
 
 COMPOSE_PROFILES=distributed make up

@@ -31,6 +31,12 @@ have the dummy password `dev-only-password`. The public `arkaa-dev` client accep
 password grants for local token tests. The admin console uses the separate
 `KC_BOOTSTRAP_ADMIN_*` account defined in `.env`.
 
+The public `arkaa-web` client serves the web shell at `http://localhost:4200`.
+It allows only the authorization code flow with PKCE `S256` and redirects only to
+that address. Run `make up`, start the shell, and sign in as any seeded user. An
+existing stack imports the client only after `make reset`, because Keycloak skips
+a realm that already exists. `python3 tests/realm.py` checks these client settings.
+
 `make down` stops both profiles and preserves volumes. **`make reset` deletes
 all stack volumes**, including database, realm, email, object, cache, and Kafka data.
 Run `make up` again to start with fresh data and reimport the realm.
