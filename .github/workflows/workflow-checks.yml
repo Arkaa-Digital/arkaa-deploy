@@ -27,6 +27,10 @@ jobs:
           "$RUNNER_TEMP/manifest-tests/bin/pip" install PyYAML==6.0.3 jsonschema==4.25.1
           "$RUNNER_TEMP/manifest-tests/bin/python" tests/manifests.py
           "$RUNNER_TEMP/manifest-tests/bin/python" scripts/check_manifests.py
+      - name: Check the runtime chart (helm lint and template per demo runtime)
+        run: |
+          helm version
+          "$RUNNER_TEMP/manifest-tests/bin/python" tests/chart.py
       - name: Validate workflow syntax
         run: |
           archive="$RUNNER_TEMP/actionlint.tar.gz"

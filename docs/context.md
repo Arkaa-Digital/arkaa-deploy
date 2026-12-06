@@ -21,6 +21,12 @@ the charts. This is the production path, so the platform scheduler can be
 turned off (CORE-025).
 DEP-009 adds the customer manifest schema, a synthetic `customers/demo.yaml`,
 and a checker run on every pull request; see [manifests](manifests.md).
-DEP-003 builds the Helm charts and Argo CD skeleton on top of it.
+DEP-010 adds `charts/arkaa-runtime` (Deployment, Service, ServiceAccount, module
+ConfigMap; non-root, read-only root filesystem, resource limits, actuator health
+probes) and `scripts/render_customer.py`, which validates a manifest and writes one
+values file per runtime. Database and identity settings come only from existing
+Secrets referenced by name. CI lints and templates the chart for `customers/demo.yaml`.
+DEP-003 adds the Argo CD layer and the kind install on top of it once CORE-021
+ships a runtime image.
 
 Next work is tracked in issues labelled `status:ready`.

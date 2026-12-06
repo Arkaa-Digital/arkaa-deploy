@@ -1,0 +1,16 @@
+# Defaults; scripts/render_customer.py writes the per-runtime values (name, customer,
+# profile, image, modules) from customers/<name>.yaml.
+name: arkaa-runtime
+customer: ""
+profile: compact
+image: ""
+modules: []
+port: 8080
+replicas: 1
+resources:
+  requests: {cpu: 250m, memory: 512Mi}
+  limits: {cpu: "1", memory: 1Gi}
+# Existing Secrets, referenced by name only; the chart never renders secret values.
+secrets:
+  database: {name: arkaa-database}
+  identity: {name: arkaa-identity}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: arkaa-runtime
+description: One Arkaa platform runtime (a set of modules in one image) from a customer manifest.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
