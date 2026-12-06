@@ -11,4 +11,7 @@ web. Caller cutover is pending in those repositories.
 DEP-005 adds a second package manager and optional post-test scripts to the
 web build, with fixture runs for both package managers.
 
+DEP-008 adds `image-check`, which builds and scans an image on pull requests
+without publishing it, with a self-test against a minimal fixture image.
+
 Next work is tracked in issues labelled `status:ready`.
