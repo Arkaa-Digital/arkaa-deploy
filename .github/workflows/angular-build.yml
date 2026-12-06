@@ -18,7 +18,8 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Keep browser dependencies compatible with projects that enable extra scripts.
+    runs-on: ${{ inputs.extra-scripts != '' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     permissions:
       contents: read
     env:
