@@ -60,8 +60,8 @@
         },
         "apiBaseUrl": {
           "type": "string",
-          "pattern": "^(/|https://)[^\\s]*$",
-          "description": "Base URL of the Arkaa API as seen from the browser."
+          "pattern": "^(/(?!/)([^?#\\s\\\\]*/)?|https://[^/?#@\\s\\\\]+(/[^?#\\s\\\\]*)?/)$",
+          "description": "Base URL of the Arkaa API as seen from the browser, ending in a slash: a path such as /api/ (not //host) or an https URL without credentials, query or fragment. Same rule as the web shell start-up check."
         }
       }
     },

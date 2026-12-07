@@ -151,6 +151,38 @@ class WebDeployment(unittest.TestCase):
         finally:
             shutil.rmtree(folder)
 
+    def test_api_base_the_shell_would_refuse_renders_nothing(self):
+        """Same rule as the shell start-up check: ends in '/', a path (not //host) or https URL."""
+        manifest = yaml.safe_load((ROOT / "customers" / "demo.yaml").read_text())
+        for bad in ("/api", "//api.example.test/", "https://api.example.test",
+                    "https://user:pw@api.example.test/", "/api/?x=1/", "api/"):
+            with self.subTest(apiBaseUrl=bad):
+                folder = Path(tempfile.mkdtemp())
+                out = Path(tempfile.mkdtemp())
+                try:
+                    manifest["web"]["apiBaseUrl"] = bad
+                    path = folder / "demo.yaml"
+                    path.write_text(yaml.safe_dump(manifest))
+                    result = render(path, out)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("apiBaseUrl", result.stdout + result.stderr)
+                    self.assertEqual(list(out.iterdir()), [])
+                finally:
+                    shutil.rmtree(folder)
+                    shutil.rmtree(out)
+        for good in ("/", "/api/", "https://api.example.test/v1/"):
+            with self.subTest(apiBaseUrl=good):
+                folder = Path(tempfile.mkdtemp())
+                out = Path(tempfile.mkdtemp())
+                try:
+                    manifest["web"]["apiBaseUrl"] = good
+                    path = folder / "demo.yaml"
+                    path.write_text(yaml.safe_dump(manifest))
+                    self.assertEqual(render(path, out).returncode, 0)
+                finally:
+                    shutil.rmtree(folder)
+                    shutil.rmtree(out)
+
     @unittest.skipUnless(shutil.which("helm"), "helm not installed")
     def test_helm_mounts_config_json_and_hardens_the_pod(self):
         self.assertEqual(render(ROOT / "customers" / "demo.yaml", self.out).returncode, 0)
