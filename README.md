@@ -65,6 +65,8 @@ Windows with Docker Desktop on WSL 2). Synthetic data only.
 2. In `arkaa-deploy` run `make demo`. The first build takes several minutes.
 3. Open http://localhost:4200 and sign in as `tenant-admin` with password `dev-only-password`.
 4. `make demo-down` stops the demo; `make demo-reset` also removes its data.
+5. `tests/demo-smoke.sh` brings the profile up, checks the shell, the issuer seen by the platform
+   and `/api/v1/me` through the shell proxy, then removes everything.
 
 Troubleshooting
 
