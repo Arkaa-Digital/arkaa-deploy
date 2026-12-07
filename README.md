@@ -54,3 +54,7 @@ profiles, seeded user tokens, and cleanup. Stop the regular stack first or confi
 different host ports in `.env`. The test deletes volumes belonging to its own project.
 
 Owning squad: alpha. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+Copyright Arkaa Digital. All rights reserved. See [LICENSE](LICENSE); public visibility grants no right to use this code.
