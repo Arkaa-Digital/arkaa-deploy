@@ -53,4 +53,4 @@ Run `bash tests/dev-stack-smoke.sh` with Bash, curl, and Python 3 to verify both
 profiles, seeded user tokens, and cleanup. Stop the regular stack first or configure
 different host ports in `.env`. The test deletes volumes belonging to its own project.
 
-Primary agent lane is `codex`. See [AGENTS.md](AGENTS.md).
+Owning squad: alpha. See [CONTRIBUTING.md](CONTRIBUTING.md).
