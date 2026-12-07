@@ -16,8 +16,10 @@ without publishing it, with a self-test against a minimal fixture image.
 DEP-007 adds `scripts/create-audit-partitions.sh`, which creates audit
 partitions 12 months ahead with the migration credentials and refuses a role
 without DDL rights. Locally it runs as `make audit-partitions`. In clusters,
-`k8s/audit-partitions-cronjob.yaml` runs it monthly until DEP-003 moves it into
-the charts. This is the production path, so the platform scheduler can be
+the runtime chart runs it monthly when `auditPartitions.enabled` is true (DEP-012;
+off by default, enable it in the runtime that runs migrations; credentials from the
+Secret `secrets.migration`, default `arkaa-migration-db`). The chart keeps a copy of
+the script in `charts/arkaa-runtime/files/`, checked equal by `tests/chart.py`. This is the production path, so the platform scheduler can be
 turned off (CORE-025).
 DEP-006 adds the public `arkaa-web` client for local shell sign-in (code flow
 with PKCE S256, localhost:4200 only) and a realm settings test in CI. Tokens
