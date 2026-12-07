@@ -1,4 +1,4 @@
-# Defaults; scripts/render_customer.py writes web.values.yaml (name, customer, image, config)
+# Defaults; scripts/render_customer.py writes web/shell.values.yaml (name, customer, image, config)
 # from customers/<name>.yaml.
 name: arkaa-web
 customer: ""

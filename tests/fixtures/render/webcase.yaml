@@ -1,0 +1,13 @@
+# Synthetic valid manifest: a runtime named web must not overwrite the web shell values.
+customer: webcase
+profile: compact
+ring: internal
+web:
+  image: ghcr.io/arkaa-digital/arkaa-web:0.1.0
+  authority: https://id.webcase.example/realms/arkaa-webcase
+  clientId: arkaa-web
+  apiBaseUrl: /api/
+runtimes:
+  - name: web
+    image: ghcr.io/arkaa-digital/arkaa-platform:0.1.0
+    modules: [TEN]

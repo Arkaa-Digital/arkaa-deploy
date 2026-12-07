@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write one arkaa-runtime Helm values file per runtime of a customer manifest,
-plus web.values.yaml for charts/arkaa-web (image and /assets/config.json settings).
+plus web/shell.values.yaml for charts/arkaa-web (image and /assets/config.json settings).
 
 Usage: scripts/render_customer.py customers/<name>.yaml [--out DIR]   (default: build/<name>/)
 The manifest is validated with check_manifests.py first; an invalid manifest renders nothing.
@@ -72,7 +72,9 @@ def main(argv):
         path = out / f"{runtime['name']}.values.yaml"
         path.write_text(yaml.safe_dump(values_for(manifest, runtime), sort_keys=False))
         print(f"wrote {path}")
-    path = out / "web.values.yaml"
+    # A subfolder keeps the shell values apart from runtime values, whatever a runtime is named.
+    path = out / "web" / "shell.values.yaml"
+    path.parent.mkdir(exist_ok=True)
     path.write_text(yaml.safe_dump(web_values_for(manifest), sort_keys=False))
     print(f"wrote {path}")
     return 0

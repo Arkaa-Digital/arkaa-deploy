@@ -44,10 +44,10 @@ folder `build/<customer>/`, ignored by git) with `name`, `customer`, `profile`, 
 
 `web` in the manifest names the shell image and its runtime settings `authority` (OIDC issuer),
 `clientId` (public client) and `apiBaseUrl`; all four are required. `render_customer.py` writes
-`web.values.yaml` for `charts/arkaa-web` (Deployment, Service, ConfigMap): the settings become
+`web/shell.values.yaml` (a subfolder, so a runtime named `web` keeps its own file) for `charts/arkaa-web` (Deployment, Service, ConfigMap): the settings become
 `/assets/config.json`, mounted over the file in the image, so one image serves every customer
 without a rebuild. Install with
-`helm template arkaa-web charts/arkaa-web -f build/demo/web.values.yaml`.
+`helm template arkaa-web charts/arkaa-web -f build/demo/web/shell.values.yaml`.
 
 The chart never contains credentials. It expects two Secrets in the namespace,
 named by `secrets.database.name` (default `arkaa-database`) and

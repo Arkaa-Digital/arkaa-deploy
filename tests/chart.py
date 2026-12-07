@@ -36,7 +36,7 @@ class RenderCustomer(unittest.TestCase):
         result = render(ROOT / "customers" / "demo.yaml", self.out)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         manifest = yaml.safe_load((ROOT / "customers" / "demo.yaml").read_text())
-        files = sorted(p.name for p in self.out.glob("*.yaml") if p.name != "web.values.yaml")
+        files = sorted(p.name for p in self.out.glob("*.yaml"))
         self.assertEqual(files, sorted(f"{r['name']}.values.yaml" for r in manifest["runtimes"]))
         for runtime in manifest["runtimes"]:
             values = yaml.safe_load((self.out / f"{runtime['name']}.values.yaml").read_text())
@@ -119,13 +119,23 @@ class WebDeployment(unittest.TestCase):
         result = render(ROOT / "customers" / "demo.yaml", self.out)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         manifest = yaml.safe_load((ROOT / "customers" / "demo.yaml").read_text())
-        values = yaml.safe_load((self.out / "web.values.yaml").read_text())
+        values = yaml.safe_load((self.out / "web" / "shell.values.yaml").read_text())
         self.assertEqual(values["name"], "arkaa-web")
         self.assertEqual(values["image"], manifest["web"]["image"])
         self.assertEqual(
             values["config"],
             {k: manifest["web"][k] for k in ("authority", "clientId", "apiBaseUrl")},
         )
+
+    def test_runtime_named_web_keeps_its_own_values_file(self):
+        result = render(ROOT / "tests" / "fixtures" / "render" / "webcase.yaml", self.out)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        runtime = yaml.safe_load((self.out / "web.values.yaml").read_text())
+        shell = yaml.safe_load((self.out / "web" / "shell.values.yaml").read_text())
+        self.assertEqual(runtime["name"], "arkaa-web")
+        self.assertEqual(runtime["modules"], ["TEN"])
+        self.assertEqual(shell["image"], "ghcr.io/arkaa-digital/arkaa-web:0.1.0")
+        self.assertIn("config", shell)
 
     def test_manifest_without_web_settings_renders_nothing(self):
         folder = Path(tempfile.mkdtemp())
@@ -144,7 +154,7 @@ class WebDeployment(unittest.TestCase):
     @unittest.skipUnless(shutil.which("helm"), "helm not installed")
     def test_helm_mounts_config_json_and_hardens_the_pod(self):
         self.assertEqual(render(ROOT / "customers" / "demo.yaml", self.out).returncode, 0)
-        values_file = self.out / "web.values.yaml"
+        values_file = self.out / "web" / "shell.values.yaml"
         values = yaml.safe_load(values_file.read_text())
         subprocess.run(["helm", "lint", str(WEB_CHART), "-f", str(values_file)], check=True)
         rendered = subprocess.run(
