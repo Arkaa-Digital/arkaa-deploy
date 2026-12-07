@@ -50,8 +50,8 @@
         },
         "authority": {
           "type": "string",
-          "pattern": "^https?://[^\\s]+$",
-          "description": "OIDC issuer the web shell signs in against."
+          "pattern": "^https?://[^/?#@\\s\\\\]+(/[^?#\\s\\\\]*)?$",
+          "description": "OIDC issuer the web shell signs in against: an http(s) URL with a host and no credentials, query or fragment. Same rule as the web shell start-up check."
         },
         "clientId": {
           "type": "string",

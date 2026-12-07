@@ -100,6 +100,24 @@ class ManifestTests(unittest.TestCase):
         manifest["web"]["image"] = "ghcr.io/arkaa-digital/arkaa-web:latest"
         self.assert_rejected(manifest, "web image")
 
+    def test_web_authority_follows_the_shell_start_up_rule(self):
+        """The shell refuses an issuer with credentials, a query or a fragment (DEP-013)."""
+        for bad in ("http://user:pw@localhost:8080/realms/arkaa-dev",
+                    "https://id.example.test/realms/arkaa?x=1",
+                    "https://id.example.test/realms/arkaa#top",
+                    "ftp://id.example.test/realms/arkaa",
+                    "https:///realms/arkaa"):
+            with self.subTest(authority=bad):
+                manifest = demo()
+                manifest["web"]["authority"] = bad
+                self.assert_rejected(manifest, "authority")
+        for good in ("http://localhost:8080/realms/arkaa-dev",
+                     "https://id.example.test/realms/arkaa"):
+            with self.subTest(authority=good):
+                manifest = demo()
+                manifest["web"]["authority"] = good
+                self.assertEqual(errors_for(manifest), [])
+
     def test_malformed_references_are_rejected(self):
         digest = "sha256:" + "a" * 64
         for image in (
