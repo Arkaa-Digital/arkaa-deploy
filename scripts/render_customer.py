@@ -2,9 +2,9 @@
 """Write one arkaa-runtime Helm values file per runtime of a customer manifest.
 
 Usage: scripts/render_customer.py customers/<name>.yaml [--out DIR] [--repo-url URL] [--revision REF]
-(default out: build/<name>/). Also writes an Argo CD app-of-apps to <out>/argocd/: root.yaml
-points at build/<name>/argocd; one child Application per runtime installs charts/arkaa-runtime
-with that runtime's values inline. Everything is in-cluster (https://kubernetes.default.svc) in
+(default out: build/<name>/). Also writes an Argo CD app-of-apps: <out>/argocd/root.yaml points
+at build/<name>/argocd/apps, which holds only the children (one Application per runtime, installing
+charts/arkaa-runtime with that runtime's values inline), so the root never manages itself. Everything is in-cluster (https://kubernetes.default.svc) in
 namespace arkaa-<name>; no cluster URLs or credentials are written.
 The manifest is validated with check_manifests.py first; an invalid manifest renders nothing.
 """
@@ -59,18 +59,22 @@ def application(name, namespace, source):
 
 
 def applications(manifest, repo_url, revision):
-    """Root app-of-apps plus one child Application per runtime, keyed by file name."""
+    """Root app-of-apps plus one child Application per runtime, keyed by path under <out>/argocd.
+
+    Children live in apps/, the folder the root syncs; root.yaml sits outside it, so the root is
+    never its own child and a runtime named root cannot overwrite it.
+    """
     customer = manifest["customer"]
     namespace = f"arkaa-{customer}"
     apps = {
         "root.yaml": application(
             f"arkaa-{customer}",
             "argocd",
-            {"repoURL": repo_url, "targetRevision": revision, "path": f"build/{customer}/argocd"},
+            {"repoURL": repo_url, "targetRevision": revision, "path": f"build/{customer}/argocd/apps"},
         )
     }
     for runtime in manifest["runtimes"]:
-        apps[f"{runtime['name']}.yaml"] = application(
+        apps[f"apps/{runtime['name']}.yaml"] = application(
             f"arkaa-{customer}-{runtime['name']}",
             namespace,
             {
@@ -108,7 +112,7 @@ def main(argv):
         path.write_text(yaml.safe_dump(values_for(manifest, runtime), sort_keys=False))
         print(f"wrote {path}")
     apps_dir = out / "argocd"
-    apps_dir.mkdir(exist_ok=True)
+    (apps_dir / "apps").mkdir(parents=True, exist_ok=True)
     for file_name, app in applications(manifest, args.repo_url, args.revision).items():
         path = apps_dir / file_name
         path.write_text(yaml.safe_dump(app, sort_keys=False))

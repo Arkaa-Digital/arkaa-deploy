@@ -4,6 +4,7 @@
 Run: python3 tests/chart.py   (helm lint/template run in CI when helm is on the PATH)
 """
 from pathlib import Path
+import json
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import tempfile
 import unittest
 
 import yaml
+from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[1]
 RENDER = ROOT / "scripts" / "render_customer.py"
@@ -102,19 +104,15 @@ class ChartSource(unittest.TestCase):
             shutil.rmtree(out)
 
 
-APPLICATION_REQUIRED = {"apiVersion", "kind", "metadata", "spec"}
-SPEC_REQUIRED = {"project", "source", "destination"}
+APPLICATION_SCHEMA = json.loads(
+    (ROOT / "tests" / "fixtures" / "argocd" / "application.schema.json").read_text()
+)
 
 
 def assert_application(case, doc):
-    """Minimal structural check of an Argo CD Application (argoproj.io/v1alpha1)."""
-    case.assertTrue(APPLICATION_REQUIRED <= set(doc), doc)
-    case.assertEqual(doc["apiVersion"], "argoproj.io/v1alpha1")
-    case.assertEqual(doc["kind"], "Application")
-    case.assertRegex(doc["metadata"]["name"], r"^[a-z]([a-z0-9-]*[a-z0-9])?$")
-    case.assertTrue(SPEC_REQUIRED <= set(doc["spec"]), doc["spec"])
-    case.assertTrue({"repoURL", "path", "targetRevision"} <= set(doc["spec"]["source"]))
-    case.assertTrue({"server", "namespace"} <= set(doc["spec"]["destination"]))
+    """Validates a rendered Argo CD Application against the schema subset of its CRD."""
+    errors = [e.message for e in Draft202012Validator(APPLICATION_SCHEMA).iter_errors(doc)]
+    case.assertEqual(errors, [], doc)
 
 
 class AppOfApps(unittest.TestCase):
@@ -140,11 +138,12 @@ class AppOfApps(unittest.TestCase):
                 root = yaml.safe_load((apps / "root.yaml").read_text())
                 assert_application(self, root)
                 self.assertEqual(root["metadata"]["name"], f"arkaa-{customer}")
-                self.assertEqual(root["spec"]["source"]["path"], f"build/{customer}/argocd")
-                children = sorted(p.name for p in apps.glob("*.yaml") if p.name != "root.yaml")
+                self.assertEqual(root["spec"]["source"]["path"], f"build/{customer}/argocd/apps")
+                self.assertEqual(sorted(p.name for p in apps.iterdir()), ["apps", "root.yaml"])
+                children = sorted(p.name for p in (apps / "apps").iterdir())
                 self.assertEqual(children, sorted(f"{r['name']}.yaml" for r in manifest["runtimes"]))
                 for runtime in manifest["runtimes"]:
-                    child = yaml.safe_load((apps / f"{runtime['name']}.yaml").read_text())
+                    child = yaml.safe_load((apps / "apps" / f"{runtime['name']}.yaml").read_text())
                     assert_application(self, child)
                     self.assertEqual(child["metadata"]["name"], f"arkaa-{customer}-{runtime['name']}")
                     self.assertEqual(child["spec"]["source"]["path"], "charts/arkaa-runtime")
@@ -154,11 +153,31 @@ class AppOfApps(unittest.TestCase):
 
     def test_no_cluster_urls_or_credentials_in_the_output(self):
         self.assertEqual(render(ROOT / "customers" / "demo.yaml", self.out).returncode, 0)
-        for path in (self.out / "argocd").glob("*.yaml"):
+        for path in (self.out / "argocd").rglob("*.yaml"):
             doc = yaml.safe_load(path.read_text())
             with self.subTest(app=path.name):
                 self.assertEqual(doc["spec"]["destination"]["server"], "https://kubernetes.default.svc")
                 self.assertNotRegex(path.read_text().lower(), r"password|token|secret\s*:")
+
+    def test_root_folder_holds_only_children_even_for_a_runtime_named_root(self):
+        result = render(ROOT / "tests" / "fixtures" / "render" / "rootcase.yaml", self.out)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        root = yaml.safe_load((self.out / "argocd" / "root.yaml").read_text())
+        child = yaml.safe_load((self.out / "argocd" / "apps" / "root.yaml").read_text())
+        for doc in (root, child):
+            assert_application(self, doc)
+        self.assertEqual(root["metadata"]["name"], "arkaa-rootcase")
+        self.assertEqual(child["metadata"]["name"], "arkaa-rootcase-root")
+        self.assertEqual(child["spec"]["source"]["path"], "charts/arkaa-runtime")
+
+    def test_schema_rejects_an_unknown_or_missing_field(self):
+        self.assertEqual(render(ROOT / "customers" / "demo.yaml", self.out).returncode, 0)
+        root = yaml.safe_load((self.out / "argocd" / "root.yaml").read_text())
+        validator = Draft202012Validator(APPLICATION_SCHEMA)
+        typo = {**root, "spec": {**root["spec"], "destinaton": root["spec"]["destination"]}}
+        self.assertTrue(list(validator.iter_errors(typo)))
+        missing = {**root, "spec": {k: v for k, v in root["spec"].items() if k != "source"}}
+        self.assertTrue(list(validator.iter_errors(missing)))
 
     def test_invalid_manifest_renders_no_applications(self):
         result = render(ROOT / "tests" / "fixtures" / "render" / "broken.yaml", self.out)

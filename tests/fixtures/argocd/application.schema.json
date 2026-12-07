@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Subset of the Argo CD Application CRD (argoproj.io/v1alpha1) covering every field the renderer writes. Unknown fields are rejected so a typo fails the test instead of being ignored by the cluster.",
+  "type": "object",
+  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {"const": "argoproj.io/v1alpha1"},
+    "kind": {"const": "Application"},
+    "metadata": {
+      "type": "object",
+      "required": ["name", "namespace"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+        "namespace": {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"}
+      }
+    },
+    "spec": {
+      "type": "object",
+      "required": ["project", "source", "destination"],
+      "additionalProperties": false,
+      "properties": {
+        "project": {"type": "string", "minLength": 1},
+        "source": {
+          "type": "object",
+          "required": ["repoURL", "targetRevision", "path"],
+          "additionalProperties": false,
+          "properties": {
+            "repoURL": {"type": "string", "pattern": "^https://"},
+            "targetRevision": {"type": "string", "minLength": 1},
+            "path": {"type": "string", "minLength": 1, "pattern": "^[^/]"},
+            "helm": {
+              "type": "object",
+              "required": ["valuesObject"],
+              "additionalProperties": false,
+              "properties": {"valuesObject": {"type": "object"}}
+            }
+          }
+        },
+        "destination": {
+          "type": "object",
+          "required": ["server", "namespace"],
+          "additionalProperties": false,
+          "properties": {
+            "server": {"type": "string", "pattern": "^https://"},
+            "namespace": {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"}
+          }
+        },
+        "syncPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "syncOptions": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z]+=[a-z]+$"}}
+          }
+        }
+      }
+    }
+  }
+}

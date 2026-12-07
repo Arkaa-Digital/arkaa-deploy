@@ -43,7 +43,8 @@ folder `build/<customer>/`, ignored by git) with `name`, `customer`, `profile`, 
 ## Argo CD app-of-apps (DEP-011)
 
 The same command writes `<out>/argocd/`: `root.yaml` (Application `arkaa-<customer>`, which
-syncs the folder `build/<customer>/argocd`) and one `<runtime>.yaml` per runtime (Application
+syncs the folder `build/<customer>/argocd/apps`) and, in `apps/`, one `<runtime>.yaml` per runtime
+(the root sits outside the folder it syncs, so it never manages itself) (Application
 `arkaa-<customer>-<runtime>`, chart `charts/arkaa-runtime`, that runtime's values inline as
 `helm.valuesObject`). All Applications target the cluster Argo CD runs in
 (`https://kubernetes.default.svc`), namespace `arkaa-<customer>`; no cluster URL or credential is
