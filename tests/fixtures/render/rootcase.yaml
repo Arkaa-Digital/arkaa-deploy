@@ -2,6 +2,10 @@
 customer: rootcase
 profile: compact
 ring: internal
+argocd:
+  controlNamespace: argocd
+  destination: in-cluster
+  namespace: arkaa-rootcase
 web:
   image: ghcr.io/arkaa-digital/arkaa-web:0.1.0
 runtimes:

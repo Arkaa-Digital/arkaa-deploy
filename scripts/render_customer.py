@@ -4,8 +4,9 @@
 Usage: scripts/render_customer.py customers/<name>.yaml [--out DIR] [--repo-url URL] [--revision REF]
 (default out: build/<name>/). Also writes an Argo CD app-of-apps: <out>/argocd/root.yaml points
 at build/<name>/argocd/apps, which holds only the children (one Application per runtime, installing
-charts/arkaa-runtime with that runtime's values inline), so the root never manages itself. Everything is in-cluster (https://kubernetes.default.svc) in
-namespace arkaa-<name>; no cluster URLs or credentials are written.
+charts/arkaa-runtime with that runtime's values inline), so the root never manages itself. The
+Argo CD namespace, the destination cluster (by its Argo CD name) and the runtime namespace come from
+the manifest's `argocd` section; no cluster URLs or credentials are written.
 The manifest is validated with check_manifests.py first; an invalid manifest renders nothing.
 """
 from pathlib import Path
@@ -41,18 +42,17 @@ def values_for(manifest, runtime):
 
 
 REPO_URL = "https://github.com/Arkaa-Digital/arkaa-deploy.git"
-IN_CLUSTER = "https://kubernetes.default.svc"
 
 
-def application(name, namespace, source):
+def application(argocd, name, namespace, source):
     return {
         "apiVersion": "argoproj.io/v1alpha1",
         "kind": "Application",
-        "metadata": {"name": name, "namespace": "argocd"},
+        "metadata": {"name": name, "namespace": argocd["controlNamespace"]},
         "spec": {
             "project": "default",
             "source": source,
-            "destination": {"server": IN_CLUSTER, "namespace": namespace},
+            "destination": {"name": argocd["destination"], "namespace": namespace},
             "syncPolicy": {"syncOptions": ["CreateNamespace=true"]},
         },
     }
@@ -65,18 +65,20 @@ def applications(manifest, repo_url, revision):
     never its own child and a runtime named root cannot overwrite it.
     """
     customer = manifest["customer"]
-    namespace = f"arkaa-{customer}"
+    argocd = manifest["argocd"]
     apps = {
         "root.yaml": application(
+            argocd,
             f"arkaa-{customer}",
-            "argocd",
+            argocd["controlNamespace"],
             {"repoURL": repo_url, "targetRevision": revision, "path": f"build/{customer}/argocd/apps"},
         )
     }
     for runtime in manifest["runtimes"]:
         apps[f"apps/{runtime['name']}.yaml"] = application(
+            argocd,
             f"arkaa-{customer}-{runtime['name']}",
-            namespace,
+            argocd["namespace"],
             {
                 "repoURL": repo_url,
                 "targetRevision": revision,

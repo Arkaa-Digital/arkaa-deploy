@@ -35,7 +35,9 @@ values file per runtime. Database and identity settings come only from existing
 Secrets referenced by name. CI lints and templates the chart for `customers/demo.yaml`.
 DEP-011 adds the Argo CD app-of-apps: `render_customer.py` also writes a root
 Application to `build/<customer>/argocd/root.yaml` and one child per runtime to
-`build/<customer>/argocd/apps/`, validated against an Application schema subset; see
+`build/<customer>/argocd/apps/`, validated against an Application schema subset; the Argo CD
+namespace, destination cluster name and runtime namespace come from the manifest's `argocd`
+section; see
 [manifests](manifests.md). DEP-003 adds the kind install on top of it once CORE-021
 ships a runtime image.
 
