@@ -55,6 +55,30 @@ different host ports in `.env`. The test deletes volumes belonging to its own pr
 
 Owning squad: alpha. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Local demo (`make demo`)
+
+Runs the dev stack plus the platform compact app and the web shell on a laptop (Linux, or
+Windows with Docker Desktop on WSL 2). Synthetic data only.
+
+1. Check out `arkaa-platform`, `arkaa-web` and `arkaa-deploy` side by side (or set `PLATFORM_SRC`
+   and `WEB_SRC` in `.env` to their paths).
+2. In `arkaa-deploy` run `make demo`. The first build takes several minutes.
+3. Open http://localhost:4200 and sign in as `tenant-admin` with password `dev-only-password`.
+4. `make demo-down` stops the demo; `make demo-reset` also removes its data.
+5. `tests/demo-smoke.sh` brings the profile up, checks the shell, the issuer seen by the platform
+   and `/api/v1/me` through the shell proxy, signs in as the demo user (`tests/demo_signin.py`:
+   code flow with PKCE, authenticated session, sign-out), then removes everything. The `Demo stack`
+   workflow runs it in CI from the three public repositories, plus the arkaa-web browser test
+   `pnpm e2e:stack` when the web revision has it.
+
+Troubleshooting
+
+- A port is busy: set `WEB_PORT`, `COMPACT_PORT` or `KEYCLOAK_PORT` in `.env`. Sign-in expects
+  Keycloak on 8080 and the shell on 4200, so change those two only together with the realm.
+- Sign-in loops back to the sign-in page: run `make demo-reset`, then `make demo`, so Keycloak
+  re-imports the realm with the demo user.
+- On Windows, run `make` from a WSL 2 shell with the checkouts inside the WSL file system.
+
 ## Licence
 
 Copyright Arkaa Digital. All rights reserved. See [LICENSE](LICENSE); public visibility grants no right to use this code.

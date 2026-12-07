@@ -100,7 +100,7 @@
     { "username": "super-admin", "enabled": true, "email": "super-admin@example.test", "firstName": "Dev", "lastName": "super-admin",
       "credentials": [{"type":"password","value":"dev-only-password","temporary":false}],
       "groups": ["/test-tenant"], "realmRoles": ["super-admin"] },
-    { "username": "tenant-admin", "enabled": true, "email": "tenant-admin@example.test", "firstName": "Dev", "lastName": "tenant-admin",
+    { "id": "0190a000-0000-7000-8000-0000000000d1", "username": "tenant-admin", "enabled": true, "email": "tenant-admin@example.test", "firstName": "Dev", "lastName": "tenant-admin",
       "credentials": [{"type":"password","value":"dev-only-password","temporary":false}],
       "groups": ["/test-tenant"], "realmRoles": ["tenant-admin"] },
     { "username": "doctor", "enabled": true, "email": "doctor@example.test", "firstName": "Dev", "lastName": "doctor",
