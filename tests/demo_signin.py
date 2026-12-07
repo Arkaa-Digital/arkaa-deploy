@@ -39,7 +39,15 @@ def opener(follow):
     return urllib.request.build_opener(*handlers)
 
 
-JAR = http.cookiejar.CookieJar()
+class LocalhostIsSecure(http.cookiejar.DefaultCookiePolicy):
+    """Browsers treat http://localhost as a secure context and send Keycloak's Secure cookies."""
+
+    def return_ok_secure(self, cookie, request):
+        host = urllib.parse.urlparse(request.get_full_url()).hostname
+        return host in ("localhost", "127.0.0.1") or super().return_ok_secure(cookie, request)
+
+
+JAR = http.cookiejar.CookieJar(policy=LocalhostIsSecure())
 
 
 def post(url, fields, follow=True, headers=None):
