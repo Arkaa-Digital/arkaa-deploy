@@ -200,8 +200,10 @@ class AppOfApps(unittest.TestCase):
         for doc in (root, child):
             assert_application(self, doc)
             self.assertEqual(doc["metadata"]["namespace"], "gitops")
-            self.assertEqual(doc["spec"]["destination"]["name"], "site-b")
-        self.assertEqual(root["spec"]["destination"]["namespace"], "gitops")
+        # The root writes child Applications where Argo CD reads them: its own cluster. A remote
+        # workload cluster changes only the child destinations.
+        self.assertEqual(root["spec"]["destination"], {"name": "in-cluster", "namespace": "gitops"})
+        self.assertEqual(child["spec"]["destination"]["name"], "site-b")
         self.assertEqual(child["spec"]["destination"]["namespace"], "hms-b")
 
     def test_manifest_without_argocd_section_renders_nothing(self):

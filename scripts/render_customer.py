@@ -42,9 +42,11 @@ def values_for(manifest, runtime):
 
 
 REPO_URL = "https://github.com/Arkaa-Digital/arkaa-deploy.git"
+# Argo CD's name for the cluster it runs in; child Application objects must land there.
+CONTROL_CLUSTER = "in-cluster"
 
 
-def application(argocd, name, namespace, source):
+def application(argocd, name, namespace, source, cluster=None):
     return {
         "apiVersion": "argoproj.io/v1alpha1",
         "kind": "Application",
@@ -52,7 +54,7 @@ def application(argocd, name, namespace, source):
         "spec": {
             "project": "default",
             "source": source,
-            "destination": {"name": argocd["destination"], "namespace": namespace},
+            "destination": {"name": cluster or argocd["destination"], "namespace": namespace},
             "syncPolicy": {"syncOptions": ["CreateNamespace=true"]},
         },
     }
@@ -72,6 +74,7 @@ def applications(manifest, repo_url, revision):
             f"arkaa-{customer}",
             argocd["controlNamespace"],
             {"repoURL": repo_url, "targetRevision": revision, "path": f"build/{customer}/argocd/apps"},
+            cluster=CONTROL_CLUSTER,
         )
     }
     for runtime in manifest["runtimes"]:
