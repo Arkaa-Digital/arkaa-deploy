@@ -5,6 +5,7 @@ Usage: scripts/check_manifests.py [folder]   (default: customers/)
 """
 from pathlib import Path
 import json
+from urllib.parse import urlsplit
 import re
 import sys
 
@@ -35,6 +36,29 @@ def pinned(image):
         return True
     tag = match.group("tag")
     return bool(tag) and tag != "latest"
+
+
+# RFC 1123 host names, or a bracketed IPv6 literal.
+HOST = re.compile(r"^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$")
+
+
+def url_errors(field, value):
+    """Absolute URLs must parse with a valid host and a numeric port, as the shell parses them."""
+    if value.startswith("/"):
+        return []
+    try:
+        parts = urlsplit(value)
+        port = parts.port  # raises ValueError on a nonnumeric or out-of-range port
+    except ValueError:
+        return [f"web {field} {value} has an invalid port"]
+    host = parts.hostname or ""
+    bracketed = parts.netloc.rsplit("@", 1)[-1].startswith("[")
+    if not bracketed and not HOST.fullmatch(host):
+        return [f"web {field} {value} has an invalid host"]
+    if port == 0:
+        return [f"web {field} {value} has an invalid port"]
+    return []
+
 
 
 def check(manifest, file_name):
@@ -73,6 +97,8 @@ def check(manifest, file_name):
         errors.append(f"runtime name {name} is used more than once")
     if not pinned(manifest["web"]["image"]):
         errors.append(f"web image {manifest['web']['image']} is not a valid pinned reference")
+    for field in ("authority", "apiBaseUrl"):
+        errors.extend(url_errors(field, manifest["web"][field]))
     return errors
 
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Write one arkaa-runtime Helm values file per runtime of a customer manifest.
+"""Write one arkaa-runtime Helm values file per runtime of a customer manifest,
+plus web/shell.values.yaml for charts/arkaa-web (image and /assets/config.json settings).
 
 Usage: scripts/render_customer.py customers/<name>.yaml [--out DIR] [--repo-url URL] [--revision REF]
 (default out: build/<name>/). Also writes an Argo CD app-of-apps: <out>/argocd/root.yaml points
@@ -38,6 +39,19 @@ def values_for(manifest, runtime):
         "profile": manifest["profile"],
         "image": runtime["image"],
         "modules": list(runtime["modules"]),
+    }
+
+
+WEB_CONFIG = ("authority", "clientId", "apiBaseUrl")
+
+
+def web_values_for(manifest):
+    web = manifest["web"]
+    return {
+        "name": "arkaa-web",
+        "customer": manifest["customer"],
+        "image": web["image"],
+        "config": {key: web[key] for key in WEB_CONFIG},
     }
 
 
@@ -116,6 +130,11 @@ def main(argv):
         path = out / f"{runtime['name']}.values.yaml"
         path.write_text(yaml.safe_dump(values_for(manifest, runtime), sort_keys=False))
         print(f"wrote {path}")
+    # A subfolder keeps the shell values apart from runtime values, whatever a runtime is named.
+    path = out / "web" / "shell.values.yaml"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(yaml.safe_dump(web_values_for(manifest), sort_keys=False))
+    print(f"wrote {path}")
     apps_dir = out / "argocd"
     (apps_dir / "apps").mkdir(parents=True, exist_ok=True)
     for file_name, app in applications(manifest, args.repo_url, args.revision).items():

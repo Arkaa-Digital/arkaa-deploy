@@ -40,6 +40,17 @@ folder `build/<customer>/`, ignored by git) with `name`, `customer`, `profile`, 
 `image` and the `modules` list. Install a runtime with
 `helm template arkaa-compact charts/arkaa-runtime -f build/demo/compact.values.yaml`.
 
+## Web shell (DEP-013)
+
+`web` in the manifest names the shell image and its runtime settings `authority` (OIDC issuer),
+`clientId` (public client) and `apiBaseUrl`; all four are required. `apiBaseUrl` follows the
+shell start-up rule: it ends in `/` and is a path such as `/api/` (never `//host`) or an https URL
+without credentials, query or fragment. `render_customer.py` writes
+`web/shell.values.yaml` (a subfolder, so a runtime named `web` keeps its own file) for `charts/arkaa-web` (Deployment, Service, ConfigMap): the settings become
+`/assets/config.json`, mounted over the file in the image, so one image serves every customer
+without a rebuild. Install with
+`helm template arkaa-web charts/arkaa-web -f build/demo/web/shell.values.yaml`.
+
 ## Argo CD app-of-apps (DEP-011)
 
 The same command writes `<out>/argocd/`: `root.yaml` (Application `arkaa-<customer>`, which

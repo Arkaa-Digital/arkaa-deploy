@@ -41,4 +41,7 @@ section; see
 [manifests](manifests.md). DEP-003 adds the kind install on top of it once CORE-021
 ships a runtime image.
 
+DEP-013 adds `charts/arkaa-web`: the shell image with `/assets/config.json` from the
+manifest's `web` settings (`authority`, `clientId`, `apiBaseUrl`); see [manifests](manifests.md).
+
 Next work is tracked in issues labelled `status:ready`.

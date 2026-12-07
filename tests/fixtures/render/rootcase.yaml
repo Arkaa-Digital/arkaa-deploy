@@ -8,6 +8,9 @@ argocd:
   namespace: arkaa-rootcase
 web:
   image: ghcr.io/arkaa-digital/arkaa-web:0.1.0
+  authority: https://id.rootcase.example/realms/arkaa-rootcase
+  clientId: arkaa-web
+  apiBaseUrl: /api/
 runtimes:
   - name: root
     image: ghcr.io/arkaa-digital/arkaa-platform:0.1.0

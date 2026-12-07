@@ -100,6 +100,50 @@ class ManifestTests(unittest.TestCase):
         manifest["web"]["image"] = "ghcr.io/arkaa-digital/arkaa-web:latest"
         self.assert_rejected(manifest, "web image")
 
+    def test_web_authority_follows_the_shell_start_up_rule(self):
+        """The shell refuses an issuer with credentials, a query or a fragment (DEP-013)."""
+        for bad in ("http://user:pw@localhost:8080/realms/arkaa-dev",
+                    "https://id.example.test/realms/arkaa?x=1",
+                    "https://id.example.test/realms/arkaa#top",
+                    "ftp://id.example.test/realms/arkaa",
+                    "https:///realms/arkaa"):
+            with self.subTest(authority=bad):
+                manifest = demo()
+                manifest["web"]["authority"] = bad
+                self.assert_rejected(manifest, "authority")
+        for good in ("http://localhost:8080/realms/arkaa-dev",
+                     "https://id.example.test/realms/arkaa"):
+            with self.subTest(authority=good):
+                manifest = demo()
+                manifest["web"]["authority"] = good
+                self.assertEqual(errors_for(manifest), [])
+
+    def test_absolute_urls_need_a_valid_host_and_numeric_port(self):
+        """Values the shell cannot parse at start-up are rejected during validation."""
+        cases = (
+            ("authority", "http://localhost:80a/realms/arkaa-dev", "port"),
+            ("authority", "http://localhost:99999/realms/arkaa-dev", "port"),
+            ("authority", "http://localhost:0/realms/arkaa-dev", "port"),
+            ("authority", "https://id..example.test/realms/arkaa", "host"),
+            ("authority", "https://-id.example.test/realms/arkaa", "host"),
+            ("authority", "https://id_example.test/realms/arkaa", "host"),
+            ("apiBaseUrl", "https://api.example.test:8x/", "port"),
+            ("apiBaseUrl", "https://api..example.test/", "host"),
+        )
+        for field, bad, fragment in cases:
+            with self.subTest(**{field: bad}):
+                manifest = demo()
+                manifest["web"][field] = bad
+                self.assert_rejected(manifest, fragment)
+        for field, good in (("authority", "http://localhost:8080/realms/arkaa-dev"),
+                            ("authority", "https://[::1]:8443/realms/arkaa"),
+                            ("apiBaseUrl", "https://api.example.test:8443/v1/"),
+                            ("apiBaseUrl", "/api/")):
+            with self.subTest(**{field: good}):
+                manifest = demo()
+                manifest["web"][field] = good
+                self.assertEqual(errors_for(manifest), [])
+
     def test_malformed_references_are_rejected(self):
         digest = "sha256:" + "a" * 64
         for image in (
