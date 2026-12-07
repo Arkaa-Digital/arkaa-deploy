@@ -1,0 +1,5 @@
+{
+  "authority": "http://localhost:8080/realms/arkaa-dev",
+  "clientId": "arkaa-web",
+  "apiBaseUrl": "/api/"
+}

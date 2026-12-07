@@ -54,3 +54,22 @@ profiles, seeded user tokens, and cleanup. Stop the regular stack first or confi
 different host ports in `.env`. The test deletes volumes belonging to its own project.
 
 Owning squad: alpha. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Local demo (`make demo`)
+
+Runs the dev stack plus the platform compact app and the web shell on a laptop (Linux, or
+Windows with Docker Desktop on WSL 2). Synthetic data only.
+
+1. Check out `arkaa-platform`, `arkaa-web` and `arkaa-deploy` side by side (or set `PLATFORM_SRC`
+   and `WEB_SRC` in `.env` to their paths).
+2. In `arkaa-deploy` run `make demo`. The first build takes several minutes.
+3. Open http://localhost:4200 and sign in as `tenant-admin` with password `dev-only-password`.
+4. `make demo-down` stops the demo; `make demo-reset` also removes its data.
+
+Troubleshooting
+
+- A port is busy: set `WEB_PORT`, `COMPACT_PORT` or `KEYCLOAK_PORT` in `.env`. Sign-in expects
+  Keycloak on 8080 and the shell on 4200, so change those two only together with the realm.
+- Sign-in loops back to the sign-in page: run `make demo-reset`, then `make demo`, so Keycloak
+  re-imports the realm with the demo user.
+- On Windows, run `make` from a WSL 2 shell with the checkouts inside the WSL file system.
