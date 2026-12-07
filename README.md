@@ -66,7 +66,10 @@ Windows with Docker Desktop on WSL 2). Synthetic data only.
 3. Open http://localhost:4200 and sign in as `tenant-admin` with password `dev-only-password`.
 4. `make demo-down` stops the demo; `make demo-reset` also removes its data.
 5. `tests/demo-smoke.sh` brings the profile up, checks the shell, the issuer seen by the platform
-   and `/api/v1/me` through the shell proxy, then removes everything.
+   and `/api/v1/me` through the shell proxy, signs in as the demo user (`tests/demo_signin.py`:
+   code flow with PKCE, authenticated session, sign-out), then removes everything. The `Demo stack`
+   workflow runs it in CI from the three public repositories, plus the arkaa-web browser test
+   `pnpm e2e:stack` when the web revision has it.
 
 Troubleshooting
 

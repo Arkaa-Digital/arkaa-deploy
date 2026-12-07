@@ -1,0 +1,78 @@
+name: Demo stack
+
+# DEP-014: start the demo profile from the three public repositories, sign in as the demo user,
+# load GET /api/v1/me and sign out. The arkaa-web running-stack browser test (pnpm e2e:stack)
+# runs as well once the checked-out web revision provides it.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      platform-ref:
+        description: arkaa-platform branch, tag or commit
+        default: main
+      web-ref:
+        description: arkaa-web branch, tag or commit
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: arkaa-deploy
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Arkaa-Digital/arkaa-platform
+          ref: ${{ inputs.platform-ref || 'main' }}
+          path: arkaa-platform
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Arkaa-Digital/arkaa-web
+          ref: ${{ inputs.web-ref || 'main' }}
+          path: arkaa-web
+          persist-credentials: false
+      - name: Start the demo, sign in, load the session and sign out
+        working-directory: arkaa-deploy
+        env:
+          PLATFORM_SRC: ../../arkaa-platform
+          WEB_SRC: ../../arkaa-web
+          KEEP_DEMO: '1'
+        run: bash tests/demo-smoke.sh
+      - name: Check for the web running-stack test
+        id: web
+        working-directory: arkaa-web
+        run: |
+          if node -e 'process.exit(require("./package.json").scripts["e2e:stack"] ? 0 : 1)'; then
+            echo "stack=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.web.outputs.stack == 'true'
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Browser sign-in against the running demo (pnpm e2e:stack)
+        if: steps.web.outputs.stack == 'true'
+        working-directory: arkaa-web
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          pnpm e2e:stack
+      - name: Show service logs on failure
+        if: failure()
+        working-directory: arkaa-deploy
+        run: docker compose --env-file .env -f compose/dev.yml --profile demo logs --no-color --tail 200
+      - name: Remove the demo
+        if: always()
+        working-directory: arkaa-deploy
+        run: make demo-reset

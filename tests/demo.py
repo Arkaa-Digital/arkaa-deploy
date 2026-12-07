@@ -69,5 +69,25 @@ class DemoProfileTest(unittest.TestCase):
         self.assertIn("tenant-admin", MAKEFILE)
 
 
+    def test_ci_starts_the_demo_and_signs_in(self):
+        flow = yaml.load((ROOT / ".github/workflows/demo-stack.yml").read_text(), Loader=yaml.BaseLoader)
+        steps = flow["jobs"]["demo"]["steps"]
+        repos = {s["with"].get("repository") for s in steps if "actions/checkout@" in s.get("uses", "")}
+        self.assertEqual(repos, {None, "Arkaa-Digital/arkaa-platform", "Arkaa-Digital/arkaa-web"})
+        run = " ".join(s.get("run", "") for s in steps)
+        self.assertIn("tests/demo-smoke.sh", run)
+        self.assertIn("make demo-reset", run)
+        smoke = (ROOT / "tests/demo-smoke.sh").read_text()
+        self.assertIn("tests/demo_signin.py", smoke)
+
+    def test_signin_check_uses_the_browser_client_with_pkce(self):
+        script = (ROOT / "tests/demo_signin.py").read_text()
+        self.assertIn('"arkaa-web"', script)
+        self.assertIn("code_challenge_method", script)
+        self.assertIn("/api/v1/me", script)
+        self.assertIn("/protocol/openid-connect/logout", script)
+        self.assertNotIn('"grant_type": "password"', script)
+
+
 if __name__ == "__main__":
     unittest.main()
