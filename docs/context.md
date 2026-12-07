@@ -33,7 +33,12 @@ ConfigMap; non-root, read-only root filesystem, resource limits, actuator health
 probes) and `scripts/render_customer.py`, which validates a manifest and writes one
 values file per runtime. Database and identity settings come only from existing
 Secrets referenced by name. CI lints and templates the chart for `customers/demo.yaml`.
-DEP-003 adds the Argo CD layer and the kind install on top of it once CORE-021
+DEP-011 adds the Argo CD app-of-apps: `render_customer.py` also writes a root
+Application to `build/<customer>/argocd/root.yaml` and one child per runtime to
+`build/<customer>/argocd/apps/`, validated against an Application schema subset; the Argo CD
+namespace, destination cluster name and runtime namespace come from the manifest's `argocd`
+section; see
+[manifests](manifests.md). DEP-003 adds the kind install on top of it once CORE-021
 ships a runtime image.
 
 DEP-013 adds `charts/arkaa-web`: the shell image with `/assets/config.json` from the

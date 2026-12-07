@@ -118,6 +118,32 @@ class ManifestTests(unittest.TestCase):
                 manifest["web"]["authority"] = good
                 self.assertEqual(errors_for(manifest), [])
 
+    def test_absolute_urls_need_a_valid_host_and_numeric_port(self):
+        """Values the shell cannot parse at start-up are rejected during validation."""
+        cases = (
+            ("authority", "http://localhost:80a/realms/arkaa-dev", "port"),
+            ("authority", "http://localhost:99999/realms/arkaa-dev", "port"),
+            ("authority", "http://localhost:0/realms/arkaa-dev", "port"),
+            ("authority", "https://id..example.test/realms/arkaa", "host"),
+            ("authority", "https://-id.example.test/realms/arkaa", "host"),
+            ("authority", "https://id_example.test/realms/arkaa", "host"),
+            ("apiBaseUrl", "https://api.example.test:8x/", "port"),
+            ("apiBaseUrl", "https://api..example.test/", "host"),
+        )
+        for field, bad, fragment in cases:
+            with self.subTest(**{field: bad}):
+                manifest = demo()
+                manifest["web"][field] = bad
+                self.assert_rejected(manifest, fragment)
+        for field, good in (("authority", "http://localhost:8080/realms/arkaa-dev"),
+                            ("authority", "https://[::1]:8443/realms/arkaa"),
+                            ("apiBaseUrl", "https://api.example.test:8443/v1/"),
+                            ("apiBaseUrl", "/api/")):
+            with self.subTest(**{field: good}):
+                manifest = demo()
+                manifest["web"][field] = good
+                self.assertEqual(errors_for(manifest), [])
+
     def test_malformed_references_are_rejected(self):
         digest = "sha256:" + "a" * 64
         for image in (

@@ -1,0 +1,83 @@
+name: tidy-text
+
+# Keeps issue, pull request and comment text free of tool footers and session links.
+# Runs on every new or edited item; "workflow_dispatch" cleans everything already in the repo.
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+  pull_request:
+    types: [opened, edited]
+  pull_request_review:
+    types: [submitted, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: tidy-text-${{ github.event.issue.number || github.event.pull_request.number || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  tidy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const footer = [
+              /^\s*(\u{1F916}\s*)?_?Generated (by|with) \[[^\]]*\]\([^)]*\)_?\s*$/u,
+              /^\s*https:\/\/[a-z.]+\/code\/session_\S+\s*$/,
+              /^\s*[A-Za-z]+-Session:\s*https?:\/\/\S+\s*$/,
+            ];
+            const tidy = (text) => {
+              if (!text) return text;
+              const kept = text.split('\n').filter((l) => !footer.some((re) => re.test(l)));
+              return kept.join('\n').replace(/(\n\s*(---|\*\*\*)?\s*)+$/, '');
+            };
+            const { owner, repo } = context.repo;
+            const fix = async (kind, id, body, extra = {}) => {
+              const clean = tidy(body);
+              if (clean === body) return 0;
+              try {
+                if (kind === 'issue') await github.rest.issues.update({ owner, repo, issue_number: id, body: clean });
+                if (kind === 'comment') await github.rest.issues.updateComment({ owner, repo, comment_id: id, body: clean });
+                if (kind === 'review') await github.rest.pulls.updateReview({ owner, repo, pull_number: extra.pr, review_id: id, body: clean });
+                if (kind === 'reviewComment') await github.rest.pulls.updateReviewComment({ owner, repo, comment_id: id, body: clean });
+                return 1;
+              } catch (e) {
+                core.warning(`${kind} ${id}: ${e.message}`);
+                return 0;
+              }
+            };
+            const p = context.payload;
+            let n = 0;
+            if (context.eventName === 'workflow_dispatch') {
+              const items = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'all', per_page: 100 });
+              for (const it of items) {
+                n += await fix('issue', it.number, it.body);
+                if (it.pull_request) {
+                  const reviews = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: it.number, per_page: 100 });
+                  for (const r of reviews) n += await fix('review', r.id, r.body, { pr: it.number });
+                }
+              }
+              for (const c of await github.paginate(github.rest.issues.listCommentsForRepo, { owner, repo, per_page: 100 })) n += await fix('comment', c.id, c.body);
+              for (const c of await github.paginate(github.rest.pulls.listReviewCommentsForRepo, { owner, repo, per_page: 100 })) n += await fix('reviewComment', c.id, c.body);
+            } else if (context.eventName === 'issue_comment') {
+              n += await fix('comment', p.comment.id, p.comment.body);
+            } else if (context.eventName === 'pull_request_review') {
+              n += await fix('review', p.review.id, p.review.body, { pr: p.pull_request.number });
+            } else if (context.eventName === 'pull_request_review_comment') {
+              n += await fix('reviewComment', p.comment.id, p.comment.body);
+            } else {
+              const it = p.issue || p.pull_request;
+              n += await fix('issue', it.number, it.body);
+            }
+            core.info(`tidied ${n} item(s)`);

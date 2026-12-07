@@ -51,6 +51,21 @@ without credentials, query or fragment. `render_customer.py` writes
 without a rebuild. Install with
 `helm template arkaa-web charts/arkaa-web -f build/demo/web/shell.values.yaml`.
 
+## Argo CD app-of-apps (DEP-011)
+
+The same command writes `<out>/argocd/`: `root.yaml` (Application `arkaa-<customer>`, which
+syncs the folder `build/<customer>/argocd/apps`) and, in `apps/`, one `<runtime>.yaml` per runtime
+(the root sits outside the folder it syncs, so it never manages itself) (Application
+`arkaa-<customer>-<runtime>`, chart `charts/arkaa-runtime`, that runtime's values inline as
+`helm.valuesObject`). The required `argocd` section of the manifest names where they go:
+`controlNamespace` (where Argo CD reads Applications, usually `argocd`), `destination` (a cluster
+by its Argo CD name, `in-cluster` for the cluster Argo CD runs in) and `namespace` (where the
+runtimes are installed). The root always targets `controlNamespace` on `in-cluster` (the cluster Argo CD runs in, where
+it reads the child Applications); the children target `destination` and `namespace`; no cluster
+URL or credential is written. `--repo-url` and `--revision` (defaults: this repository, `main`) name the Git source the
+rendered folder is published to; `build/` is ignored here, so the release step commits it to that
+source. Apply once with `kubectl apply -n <controlNamespace> -f build/<customer>/argocd/root.yaml`.
+
 The chart never contains credentials. It expects two Secrets in the namespace,
 named by `secrets.database.name` (default `arkaa-database`) and
 `secrets.identity.name` (default `arkaa-identity`), and loads them with `envFrom`.

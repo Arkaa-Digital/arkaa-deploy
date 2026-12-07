@@ -5,6 +5,7 @@ Run: python3 tests/chart.py   (helm lint/template run in CI when helm is on the 
 """
 import json
 from pathlib import Path
+import json
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,7 @@ import tempfile
 import unittest
 
 import yaml
+from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[1]
 RENDER = ROOT / "scripts" / "render_customer.py"
@@ -207,6 +209,128 @@ class WebDeployment(unittest.TestCase):
         mount = next(m for m in container["volumeMounts"] if m["name"] == "config")
         self.assertEqual(mount["mountPath"], "/usr/share/nginx/html/assets/config.json")
         self.assertEqual(mount["subPath"], "config.json")
+
+
+APPLICATION_SCHEMA = json.loads(
+    (ROOT / "tests" / "fixtures" / "argocd" / "application.schema.json").read_text()
+)
+
+
+def assert_application(case, doc):
+    """Validates a rendered Argo CD Application against the schema subset of its CRD."""
+    errors = [e.message for e in Draft202012Validator(APPLICATION_SCHEMA).iter_errors(doc)]
+    case.assertEqual(errors, [], doc)
+
+
+class AppOfApps(unittest.TestCase):
+    """DEP-011: one root Application and one child per runtime, rendered from every manifest."""
+
+    def setUp(self):
+        self.out = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.out)
+
+    def test_every_manifest_renders_a_root_and_one_child_per_runtime(self):
+        manifests = sorted((ROOT / "customers").glob("*.yaml"))
+        self.assertTrue(manifests)
+        for path in manifests:
+            with self.subTest(manifest=path.name):
+                out = self.out / path.stem
+                result = render(path, out)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                manifest = yaml.safe_load(path.read_text())
+                customer = manifest["customer"]
+                apps = out / "argocd"
+                root = yaml.safe_load((apps / "root.yaml").read_text())
+                assert_application(self, root)
+                self.assertEqual(root["metadata"]["name"], f"arkaa-{customer}")
+                self.assertEqual(root["spec"]["source"]["path"], f"build/{customer}/argocd/apps")
+                self.assertEqual(sorted(p.name for p in apps.iterdir()), ["apps", "root.yaml"])
+                children = sorted(p.name for p in (apps / "apps").iterdir())
+                self.assertEqual(children, sorted(f"{r['name']}.yaml" for r in manifest["runtimes"]))
+                for runtime in manifest["runtimes"]:
+                    child = yaml.safe_load((apps / "apps" / f"{runtime['name']}.yaml").read_text())
+                    assert_application(self, child)
+                    self.assertEqual(child["metadata"]["name"], f"arkaa-{customer}-{runtime['name']}")
+                    self.assertEqual(child["spec"]["source"]["path"], "charts/arkaa-runtime")
+                    self.assertEqual(
+                        child["spec"]["destination"],
+                        {"name": manifest["argocd"]["destination"], "namespace": manifest["argocd"]["namespace"]},
+                    )
+                    self.assertEqual(child["metadata"]["namespace"], manifest["argocd"]["controlNamespace"])
+                    values = yaml.safe_load((out / f"{runtime['name']}.values.yaml").read_text())
+                    self.assertEqual(child["spec"]["source"]["helm"]["valuesObject"], values)
+
+    def test_no_cluster_urls_or_credentials_in_the_output(self):
+        self.assertEqual(render(ROOT / "customers" / "demo.yaml", self.out).returncode, 0)
+        for path in (self.out / "argocd").rglob("*.yaml"):
+            doc = yaml.safe_load(path.read_text())
+            with self.subTest(app=path.name):
+                self.assertNotIn("server", doc["spec"]["destination"])
+                self.assertNotRegex(path.read_text(), r"https?://(?!github\.com/)")
+                self.assertNotRegex(path.read_text().lower(), r"password|token|secret\s*:")
+
+    def test_root_folder_holds_only_children_even_for_a_runtime_named_root(self):
+        result = render(ROOT / "tests" / "fixtures" / "render" / "rootcase.yaml", self.out)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        root = yaml.safe_load((self.out / "argocd" / "root.yaml").read_text())
+        child = yaml.safe_load((self.out / "argocd" / "apps" / "root.yaml").read_text())
+        for doc in (root, child):
+            assert_application(self, doc)
+        self.assertEqual(root["metadata"]["name"], "arkaa-rootcase")
+        self.assertEqual(child["metadata"]["name"], "arkaa-rootcase-root")
+        self.assertEqual(child["spec"]["source"]["path"], "charts/arkaa-runtime")
+
+    def test_schema_rejects_an_unknown_or_missing_field(self):
+        self.assertEqual(render(ROOT / "customers" / "demo.yaml", self.out).returncode, 0)
+        root = yaml.safe_load((self.out / "argocd" / "root.yaml").read_text())
+        validator = Draft202012Validator(APPLICATION_SCHEMA)
+        typo = {**root, "spec": {**root["spec"], "destinaton": root["spec"]["destination"]}}
+        self.assertTrue(list(validator.iter_errors(typo)))
+        missing = {**root, "spec": {k: v for k, v in root["spec"].items() if k != "source"}}
+        self.assertTrue(list(validator.iter_errors(missing)))
+
+    def test_second_destination_and_namespace_come_from_the_manifest(self):
+        manifest = yaml.safe_load((ROOT / "customers" / "demo.yaml").read_text())
+        manifest["argocd"] = {"controlNamespace": "gitops", "destination": "site-b", "namespace": "hms-b"}
+        folder = Path(tempfile.mkdtemp())
+        try:
+            path = folder / "demo.yaml"
+            path.write_text(yaml.safe_dump(manifest))
+            result = render(path, self.out)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        finally:
+            shutil.rmtree(folder)
+        root = yaml.safe_load((self.out / "argocd" / "root.yaml").read_text())
+        child = yaml.safe_load((self.out / "argocd" / "apps" / "compact.yaml").read_text())
+        for doc in (root, child):
+            assert_application(self, doc)
+            self.assertEqual(doc["metadata"]["namespace"], "gitops")
+        # The root writes child Applications where Argo CD reads them: its own cluster. A remote
+        # workload cluster changes only the child destinations.
+        self.assertEqual(root["spec"]["destination"], {"name": "in-cluster", "namespace": "gitops"})
+        self.assertEqual(child["spec"]["destination"]["name"], "site-b")
+        self.assertEqual(child["spec"]["destination"]["namespace"], "hms-b")
+
+    def test_manifest_without_argocd_section_renders_nothing(self):
+        manifest = yaml.safe_load((ROOT / "customers" / "demo.yaml").read_text())
+        del manifest["argocd"]
+        folder = Path(tempfile.mkdtemp())
+        try:
+            path = folder / "demo.yaml"
+            path.write_text(yaml.safe_dump(manifest))
+            result = render(path, self.out)
+        finally:
+            shutil.rmtree(folder)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("argocd", result.stdout)
+        self.assertEqual(list(self.out.iterdir()), [])
+
+    def test_invalid_manifest_renders_no_applications(self):
+        result = render(ROOT / "tests" / "fixtures" / "render" / "broken.yaml", self.out)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.out / "argocd").exists())
 
 
 class AuditPartitionsJob(unittest.TestCase):
