@@ -75,3 +75,7 @@ Troubleshooting
 - Sign-in loops back to the sign-in page: run `make demo-reset`, then `make demo`, so Keycloak
   re-imports the realm with the demo user.
 - On Windows, run `make` from a WSL 2 shell with the checkouts inside the WSL file system.
+
+## Licence
+
+Copyright Arkaa Digital. All rights reserved. See [LICENSE](LICENSE); public visibility grants no right to use this code.
