@@ -5,7 +5,7 @@
   "description": "One file per customer in customers/. A release is a version bump here; a rollback is a revert.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["customer", "profile", "ring", "web", "runtimes"],
+  "required": ["customer", "profile", "ring", "argocd", "web", "runtimes"],
   "properties": {
     "customer": {
       "description": "Customer code; also the file name without .yaml.",
@@ -19,6 +19,26 @@
     "ring": {
       "description": "Rollout ring from guide section 17.1.",
       "enum": ["internal", "pilot", "general"]
+    },
+    "argocd": {
+      "description": "Where Argo CD installs this customer. Only names: the cluster is one registered in Argo CD, never a URL or credential.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["controlNamespace", "destination", "namespace"],
+      "properties": {
+        "controlNamespace": {
+          "description": "Namespace Argo CD watches for Application objects.",
+          "$ref": "#/$defs/k8sName"
+        },
+        "destination": {
+          "description": "Cluster name as registered in Argo CD (in-cluster for the cluster Argo CD runs in).",
+          "$ref": "#/$defs/k8sName"
+        },
+        "namespace": {
+          "description": "Namespace the customer's runtimes are installed in.",
+          "$ref": "#/$defs/k8sName"
+        }
+      }
     },
     "web": {
       "type": "object",
@@ -49,6 +69,11 @@
     }
   },
   "$defs": {
+    "k8sName": {
+      "type": "string",
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    },
     "image": {
       "description": "Container image reference; pinning is checked by scripts/check_manifests.py.",
       "type": "string",

@@ -1,0 +1,14 @@
+# Synthetic valid manifest: a runtime named root must not collide with the app-of-apps root.
+customer: rootcase
+profile: compact
+ring: internal
+argocd:
+  controlNamespace: argocd
+  destination: in-cluster
+  namespace: arkaa-rootcase
+web:
+  image: ghcr.io/arkaa-digital/arkaa-web:0.1.0
+runtimes:
+  - name: root
+    image: ghcr.io/arkaa-digital/arkaa-platform:0.1.0
+    modules: [TEN]
