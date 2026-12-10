@@ -86,7 +86,9 @@ Prerequisites: Docker Desktop (on Windows with the WSL 2 engine) and Git. Nothin
    the same. If PowerShell refuses the script, run it once as
    `powershell -ExecutionPolicy Bypass -File .\scripts\demo.ps1 up`.
 
-3. Open http://localhost:4200 and sign in as `tenant-admin` with password `dev-only-password`.
+3. Open http://localhost:4200 and sign in as `tenant-admin` with password `dev-only-password`. Only
+   `tenant-admin` has a demo session for now: the other realm users sign in but `GET /api/v1/me`
+   answers 403 until the identity work (CORE-007, WEB-005) gives them one.
 
 `up` then loads the synthetic demo data in `compose/demo/seed.sql`: tenant `Demo Tenant`, two
 facilities (`Demo Hospital`, `Demo Clinic`) and their number series. It seeds each table only when the

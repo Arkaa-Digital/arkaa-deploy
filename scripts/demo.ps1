@@ -16,7 +16,10 @@ function Invoke-Compose([string[]]$Arguments) {
     return $LASTEXITCODE
 }
 
+# Prints one line per container and returns only whether all are healthy.
 function Test-Containers {
+    # Windows PowerShell 5.1 turns native stderr into an error under 'Stop'; compose warnings must not end status.
+    $ErrorActionPreference = 'Continue'
     $failed = $false
     foreach ($service in $services) {
         $line = (& docker @compose --profile demo ps --all --format '{{.State}} {{.Health}}' $service 2>$null | Select-Object -First 1)
@@ -24,9 +27,9 @@ function Test-Containers {
         $state = $parts[0]
         $health = if ($parts.Count -gt 1) { $parts[1] } else { '' }
         if ($state -eq 'running' -and ($health -eq '' -or $health -eq 'healthy')) {
-            Write-Output "PASS container ${service}: $(if ($health) { $health } else { 'running' })"
+            Write-Host "PASS container ${service}: $(if ($health) { $health } else { 'running' })"
         } else {
-            Write-Output "FAIL container ${service}: $(if ($state) { $state } else { 'missing' }) $health"
+            Write-Host "FAIL container ${service}: $(if ($state) { $state } else { 'missing' }) $health"
             $failed = $true
         }
     }
@@ -40,6 +43,8 @@ switch ($Command) {
         $code = Invoke-Compose @('--profile', 'seed', 'run', '--rm', '--no-deps', 'demo-seed')
         if ($code -ne 0) { exit $code }
         $port = if ($env:WEB_PORT) { $env:WEB_PORT } else { '4200' }
+        $fromEnvFile = Select-String -Path .env -Pattern '^WEB_PORT=(\d+)' | Select-Object -First 1
+        if (-not $env:WEB_PORT -and $fromEnvFile) { $port = $fromEnvFile.Matches[0].Groups[1].Value }
         Write-Output "Arkaa demo: http://localhost:$port  (user tenant-admin, password dev-only-password; synthetic data)"
     }
     'down' { exit (Invoke-Compose @('--profile', 'demo', '--profile', 'distributed', 'down', '--remove-orphans')) }

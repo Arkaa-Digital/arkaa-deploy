@@ -123,6 +123,19 @@ class DemoProfileTest(unittest.TestCase):
             self.assertIn("demo-seed", script)
             self.assertLess(script.index("--wait-timeout"), script.index("demo-seed"))
 
+    def test_windows_status_prints_container_lines_and_fails_on_an_unhealthy_container(self):
+        ps = (ROOT / "scripts/demo.ps1").read_text()
+        body = ps[ps.index("function Test-Containers"):ps.index("switch ($Command)")]
+        self.assertNotIn("Write-Output", body)
+        self.assertIn('Write-Host "PASS container', body)
+        self.assertIn('Write-Host "FAIL container', body)
+        self.assertIn("return -not $failed", body)
+        self.assertIn("$ErrorActionPreference = 'Continue'", body)
+
+    def test_printed_url_follows_web_port_from_env_file(self):
+        self.assertIn("^WEB_PORT=", (ROOT / "scripts/demo.sh").read_text())
+        self.assertIn("^WEB_PORT=", (ROOT / "scripts/demo.ps1").read_text())
+
     def test_ci_runs_nightly_with_the_health_check(self):
         flow = yaml.load((ROOT / ".github/workflows/demo-stack.yml").read_text(), Loader=yaml.BaseLoader)
         self.assertIn("schedule", flow["on"])

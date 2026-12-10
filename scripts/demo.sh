@@ -31,7 +31,8 @@ case "${1:-}" in
   up)
     "${compose[@]}" --profile demo up -d --build --wait --wait-timeout 600
     "${compose[@]}" --profile seed run --rm --no-deps demo-seed
-    echo "Arkaa demo: http://localhost:${WEB_PORT:-4200}  (user tenant-admin, password dev-only-password; synthetic data)"
+    port=${WEB_PORT:-$(sed -n 's/^WEB_PORT=\([0-9][0-9]*\).*/\1/p' .env | head -n 1)}
+    echo "Arkaa demo: http://localhost:${port:-4200}  (user tenant-admin, password dev-only-password; synthetic data)"
     ;;
   down)
     "${compose[@]}" --profile demo --profile distributed down --remove-orphans
