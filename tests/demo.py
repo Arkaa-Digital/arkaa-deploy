@@ -109,6 +109,20 @@ class DemoProfileTest(unittest.TestCase):
         self.assertIn("../tests:/checks:ro", check["volumes"])
         self.assertNotIn(":latest", check["image"])
 
+    def test_seed_data_is_synthetic_and_loaded_after_every_start(self):
+        seed = service("demo-seed")
+        self.assertEqual(seed["profiles"], ["seed"])
+        self.assertIn("./demo/seed.sql:/seed/seed.sql:ro", seed["volumes"])
+        self.assertEqual(seed["depends_on"]["postgres"]["condition"], "service_healthy")
+        sql = (ROOT / "compose/demo/seed.sql").read_text()
+        self.assertIn("ON_ERROR_STOP", sql)
+        self.assertEqual(sql.count("INSERT INTO"), sql.count("ON CONFLICT DO NOTHING"))
+        self.assertEqual(sql.count("INSERT INTO"), sql.count("to_regclass("))
+        self.assertIn(DEMO_USER, sql)
+        for script in ((ROOT / "scripts/demo.sh").read_text(), (ROOT / "scripts/demo.ps1").read_text(), MAKEFILE):
+            self.assertIn("demo-seed", script)
+            self.assertLess(script.index("--wait-timeout"), script.index("demo-seed"))
+
     def test_ci_runs_nightly_with_the_health_check(self):
         flow = yaml.load((ROOT / ".github/workflows/demo-stack.yml").read_text(), Loader=yaml.BaseLoader)
         self.assertIn("schedule", flow["on"])

@@ -30,6 +30,7 @@ containers() {
 case "${1:-}" in
   up)
     "${compose[@]}" --profile demo up -d --build --wait --wait-timeout 600
+    "${compose[@]}" --profile seed run --rm --no-deps demo-seed
     echo "Arkaa demo: http://localhost:${WEB_PORT:-4200}  (user tenant-admin, password dev-only-password; synthetic data)"
     ;;
   down)

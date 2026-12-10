@@ -15,6 +15,7 @@ reset: .env
 # (or PLATFORM_SRC / WEB_SRC in .env pointing at them).
 demo: .env
 	$(COMPOSE) --profile demo up -d --build --wait --wait-timeout 600
+	$(COMPOSE) --profile seed run --rm --no-deps demo-seed
 	@echo "Arkaa demo: http://localhost:4200  (user tenant-admin, password dev-only-password; synthetic data)"
 
 demo-down: .env

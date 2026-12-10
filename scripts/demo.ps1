@@ -37,6 +37,8 @@ switch ($Command) {
     'up' {
         $code = Invoke-Compose @('--profile', 'demo', 'up', '-d', '--build', '--wait', '--wait-timeout', '600')
         if ($code -ne 0) { exit $code }
+        $code = Invoke-Compose @('--profile', 'seed', 'run', '--rm', '--no-deps', 'demo-seed')
+        if ($code -ne 0) { exit $code }
         $port = if ($env:WEB_PORT) { $env:WEB_PORT } else { '4200' }
         Write-Output "Arkaa demo: http://localhost:$port  (user tenant-admin, password dev-only-password; synthetic data)"
     }

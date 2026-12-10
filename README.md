@@ -88,6 +88,11 @@ Prerequisites: Docker Desktop (on Windows with the WSL 2 engine) and Git. Nothin
 
 3. Open http://localhost:4200 and sign in as `tenant-admin` with password `dev-only-password`.
 
+`up` then loads the synthetic demo data in `compose/demo/seed.sql`: tenant `Demo Tenant`, two
+facilities (`Demo Hospital`, `Demo Clinic`) and their number series. It seeds each table only when the
+platform build ships it, keeps existing rows, and runs again after `reset`. Users and roles come from
+the Keycloak realm above (`tenant-admin`, `doctor`, `front-office`, ...).
+
 `status` prints one PASS/FAIL line per container, then checks from a container on the demo network:
 the shell and its runtime configuration, an anonymous API call is refused, sign-in as the demo user
 (code flow with PKCE), `GET /api/v1/me` and the screen APIs, and sign-out. Screen APIs print WARN
