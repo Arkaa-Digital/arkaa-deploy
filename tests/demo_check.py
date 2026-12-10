@@ -17,7 +17,8 @@ import demo_signin  # noqa: E402  (reads ARKAA_WEB at import)
 
 WEB = demo_signin.WEB
 
-# Screen APIs the demo shows. required=False until the demo seed data grants the demo user access.
+# Screen APIs the demo shows. required=False while the compact build does not serve them yet
+# (CORE-021 assembles the services into compact); until then those screens use sample data.
 SCREEN_APIS = [
     ("Session", "/api/v1/me", True),
     ("Organisation profile", "/api/organisation/v1/profile", False),
@@ -47,13 +48,20 @@ class Report:
         try:
             detail = action()
         except Exception as error:  # every failure becomes one report line
-            detail = f"{type(error).__name__}: {error}"
+            detail = str(error) if isinstance(error, Pending) else f"{type(error).__name__}: {error}"
             self.line("FAIL" if required else "WARN", name, detail)
             if required:
                 self.failed += 1
             return None
         self.line("PASS", name, detail if isinstance(detail, str) else "")
         return detail
+
+
+PENDING = "not served by the compact build yet (CORE-021), the screen shows sample data"
+
+
+class Pending(Exception):
+    """A screen API the compact build does not serve yet; reported as WARN without a stack name."""
 
 
 def expect(status, wanted, path):
@@ -87,8 +95,10 @@ def main():
     tokens = report.check(f"Sign-in as {demo_signin.USER}", demo_signin.sign_in)
     if tokens:
         for name, path, required in SCREEN_APIS:
-            def screen(path=path):
+            def screen(path=path, required=required):
                 status, _ = get(path, tokens["access_token"])
+                if not required and status != 200:
+                    raise Pending(f"GET {path} returned {status}; {PENDING}")
                 expect(status, 200, path)
                 return f"GET {path} 200"
             report.check(name, screen, required)

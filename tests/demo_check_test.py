@@ -74,7 +74,11 @@ class DemoCheckTest(unittest.TestCase):
         code, lines = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("FAIL Session: AssertionError: GET /api/v1/me returned 403, expected 200", lines)
-        self.assertTrue(any(line.startswith("WARN Facilities:") for line in lines), lines)
+        self.assertIn(
+            "WARN Facilities: GET /api/organisation/v1/facilities returned 403; "
+            "not served by the compact build yet (CORE-021), the screen shows sample data",
+            lines,
+        )
         self.assertEqual(lines[-1], "demo check failed: 1 check(s)")
 
 

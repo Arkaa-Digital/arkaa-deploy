@@ -98,7 +98,9 @@ the Keycloak realm above (`tenant-admin`, `doctor`, `front-office`, ...).
 `status` prints one PASS/FAIL line per container, then checks from a container on the demo network:
 the shell and its runtime configuration, an anonymous API call is refused, sign-in as the demo user
 (code flow with PKCE), `GET /api/v1/me` and the screen APIs, and sign-out. Screen APIs print WARN
-instead of FAIL until the demo seed data gives the demo user access. Exit status 1 on any FAIL.
+instead of FAIL while the compact build does not serve them (CORE-021 assembles the organisation,
+configuration and workflow services into compact); until then those screens show sample data.
+Exit status 1 on any FAIL.
 
 `tests/demo-smoke.sh` brings the profile up and runs the sign-in test (`tests/demo_signin.py`). The
 `Demo stack` workflow runs it and `scripts/demo.sh status` nightly and on demand from the latest
