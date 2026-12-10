@@ -58,6 +58,8 @@ class Report:
 
 
 PENDING = "not served by the compact build yet (CORE-021), the screen shows sample data"
+# Statuses the compact build answers for a service it does not include; anything else is a real error.
+NOT_SERVED = (403, 404)
 
 
 class Pending(Exception):
@@ -97,7 +99,7 @@ def main():
         for name, path, required in SCREEN_APIS:
             def screen(path=path, required=required):
                 status, _ = get(path, tokens["access_token"])
-                if not required and status != 200:
+                if not required and status in NOT_SERVED:
                     raise Pending(f"GET {path} returned {status}; {PENDING}")
                 expect(status, 200, path)
                 return f"GET {path} 200"

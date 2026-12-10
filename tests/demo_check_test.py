@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 class Shell(http.server.BaseHTTPRequestHandler):
     forbidden = set()
+    broken = set()
 
     def log_message(self, *args):
         pass
@@ -35,6 +36,8 @@ class Shell(http.server.BaseHTTPRequestHandler):
             return self.reply(401)
         if self.path in Shell.forbidden:
             return self.reply(403)
+        if self.path in Shell.broken:
+            return self.reply(500)
         return self.reply(200, b"{}")
 
 
@@ -52,6 +55,10 @@ class DemoCheckTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.server.shutdown()
+
+    def setUp(self):
+        Shell.forbidden = set()
+        Shell.broken = set()
 
     def run_check(self):
         out = io.StringIO()
@@ -80,6 +87,16 @@ class DemoCheckTest(unittest.TestCase):
             lines,
         )
         self.assertEqual(lines[-1], "demo check failed: 1 check(s)")
+
+    def test_optional_api_error_warns_with_the_status_not_the_compact_note(self):
+        Shell.broken = {"/api/organisation/v1/facilities"}
+        code, lines = self.run_check()
+        self.assertEqual(code, 0, lines)
+        self.assertIn(
+            "WARN Facilities: AssertionError: GET /api/organisation/v1/facilities returned 500, expected 200",
+            lines,
+        )
+        self.assertFalse(any("CORE-021" in line for line in lines), lines)
 
 
 if __name__ == "__main__":
