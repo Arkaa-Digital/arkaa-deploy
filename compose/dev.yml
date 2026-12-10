@@ -178,6 +178,21 @@ services:
       timeout: 3s
       retries: 20
 
+  # Demo health check (DEP-015: demo.sh / demo.ps1 status, make demo-check). Runs in the network of
+  # the compact service, so the issuer resolves as in the browser and the laptop needs only Docker.
+  demo-check:
+    profiles: ["check"]
+    image: python:3.13.1-alpine
+    network_mode: service:compact
+    environment:
+      TZ: UTC
+      ARKAA_WEB: http://web:8080
+    volumes:
+      - ../tests:/checks:ro
+    working_dir: /checks
+    command: ["python", "-u", "demo_check.py"]
+    restart: "no"
+
   # One-shot step: make audit-partitions (needs the platform's auditservice migration).
   audit-partitions:
     image: postgres:17

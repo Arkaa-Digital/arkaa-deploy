@@ -6,7 +6,8 @@ Customer manifests live in `customers/`; see [docs/manifests.md](docs/manifests.
 
 ## Local development
 
-Install Docker with the Compose v2 plugin and GNU Make, then run `make up`.
+Install Docker with the Compose v2 plugin and GNU Make, then run `make up`
+(for the demo alone, Make is not needed: see Local demo).
 On first use Make copies `.env.example` to `.env`. Startup waits for every enabled service
 to become healthy. The first run builds MinIO Community Edition from a pinned
 upstream commit. Edit `.env` to change host ports or dummy credentials.
@@ -55,29 +56,55 @@ different host ports in `.env`. The test deletes volumes belonging to its own pr
 
 Owning squad: alpha. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Local demo (`make demo`)
+## Local demo (only Docker and Git)
 
-Runs the dev stack plus the platform compact app and the web shell on a laptop (Linux, or
-Windows with Docker Desktop on WSL 2). Synthetic data only.
+Runs the dev stack plus the platform compact app and the web shell on a laptop. Everything builds
+inside containers: no local PostgreSQL, JDK, Node.js, Maven or Make. Synthetic data only.
 
-1. Check out `arkaa-platform`, `arkaa-web` and `arkaa-deploy` side by side (or set `PLATFORM_SRC`
-   and `WEB_SRC` in `.env` to their paths).
-2. In `arkaa-deploy` run `make demo`. The first build takes several minutes.
+Prerequisites: Docker Desktop (on Windows with the WSL 2 engine) and Git. Nothing else.
+
+1. Clone the three repositories side by side:
+
+   ```
+   git clone https://github.com/Arkaa-Digital/arkaa-deploy.git
+   git clone https://github.com/Arkaa-Digital/arkaa-platform.git
+   git clone https://github.com/Arkaa-Digital/arkaa-web.git
+   cd arkaa-deploy
+   ```
+
+2. Start the demo. The first run builds the images and takes several minutes.
+
+   | | Windows (PowerShell) | Mac / Linux |
+   | --- | --- | --- |
+   | Start | `.\scripts\demo.ps1 up` | `./scripts/demo.sh up` |
+   | Check | `.\scripts\demo.ps1 status` | `./scripts/demo.sh status` |
+   | Stop, keep data | `.\scripts\demo.ps1 down` | `./scripts/demo.sh down` |
+   | Delete data | `.\scripts\demo.ps1 reset` | `./scripts/demo.sh reset` |
+
+   With Make installed, `make demo`, `make demo-check`, `make demo-down` and `make demo-reset` do
+   the same. If PowerShell refuses the script, run it once as
+   `powershell -ExecutionPolicy Bypass -File .\scripts\demo.ps1 up`.
+
 3. Open http://localhost:4200 and sign in as `tenant-admin` with password `dev-only-password`.
-4. `make demo-down` stops the demo; `make demo-reset` also removes its data.
-5. `tests/demo-smoke.sh` brings the profile up, checks the shell, the issuer seen by the platform
-   and `/api/v1/me` through the shell proxy, signs in as the demo user (`tests/demo_signin.py`:
-   code flow with PKCE, authenticated session, sign-out), then removes everything. The `Demo stack`
-   workflow runs it in CI from the three public repositories, plus the arkaa-web browser test
-   `pnpm e2e:stack` when the web revision has it.
+
+`status` prints one PASS/FAIL line per container, then checks from a container on the demo network:
+the shell and its runtime configuration, an anonymous API call is refused, sign-in as the demo user
+(code flow with PKCE), `GET /api/v1/me` and the screen APIs, and sign-out. Screen APIs print WARN
+instead of FAIL until the demo seed data gives the demo user access. Exit status 1 on any FAIL.
+
+`tests/demo-smoke.sh` brings the profile up and runs the sign-in test (`tests/demo_signin.py`). The
+`Demo stack` workflow runs it and `scripts/demo.sh status` nightly and on demand from the latest
+main of the three repositories, plus the arkaa-web browser test `pnpm e2e:stack` when the web
+revision has it.
 
 Troubleshooting
 
 - A port is busy: set `WEB_PORT`, `COMPACT_PORT` or `KEYCLOAK_PORT` in `.env`. Sign-in expects
   Keycloak on 8080 and the shell on 4200, so change those two only together with the realm.
-- Sign-in loops back to the sign-in page: run `make demo-reset`, then `make demo`, so Keycloak
-  re-imports the realm with the demo user.
-- On Windows, run `make` from a WSL 2 shell with the checkouts inside the WSL file system.
+- Sign-in loops back to the sign-in page: run `reset`, then `up`, so Keycloak re-imports the realm
+  with the demo user.
+- The checkouts are elsewhere: set `PLATFORM_SRC` and `WEB_SRC` in `.env` (paths relative to
+  `compose/`).
 
 ## Licence
 

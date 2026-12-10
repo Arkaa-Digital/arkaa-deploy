@@ -89,5 +89,32 @@ class DemoProfileTest(unittest.TestCase):
         self.assertNotIn('"grant_type": "password"', script)
 
 
+    def test_demo_needs_only_docker_on_windows_mac_and_linux(self):
+        sh = (ROOT / "scripts/demo.sh").read_text()
+        ps = (ROOT / "scripts/demo.ps1").read_text()
+        for command in ("up", "down", "reset", "status"):
+            self.assertIn(f"  {command})", sh)
+            self.assertIn(f"'{command}'", ps)
+        for script in (sh, ps):
+            self.assertIn("--wait-timeout", script)
+            self.assertIn("demo-check", script)
+            self.assertIn("--volumes", script)
+        self.assertIn("\ndemo-check:", MAKEFILE)
+
+    def test_health_check_runs_in_a_container_on_the_compact_network(self):
+        check = service("demo-check")
+        self.assertEqual(check["profiles"], ["check"])
+        self.assertEqual(check["network_mode"], "service:compact")
+        self.assertEqual(check["environment"]["ARKAA_WEB"], "http://web:8080")
+        self.assertIn("../tests:/checks:ro", check["volumes"])
+        self.assertNotIn(":latest", check["image"])
+
+    def test_ci_runs_nightly_with_the_health_check(self):
+        flow = yaml.load((ROOT / ".github/workflows/demo-stack.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertIn("schedule", flow["on"])
+        run = " ".join(s.get("run", "") for s in flow["jobs"]["demo"]["steps"])
+        self.assertIn("scripts/demo.sh status", run)
+
+
 if __name__ == "__main__":
     unittest.main()
