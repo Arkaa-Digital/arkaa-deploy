@@ -44,4 +44,8 @@ ships a runtime image.
 DEP-013 adds `charts/arkaa-web`: the shell image with `/assets/config.json` from the
 manifest's `web` settings (`authority`, `clientId`, `apiBaseUrl`); see [manifests](manifests.md).
 
+DEP-015 adds `scripts/demo.sh` and `scripts/demo.ps1` (`up`, `down`, `reset`, `status`), so the demo
+needs only Docker and Git, the `demo-check` container behind `status` and the nightly demo run, and
+the `demo-seed` step that loads `compose/demo/seed.sql` (synthetic tenant, facilities, number series).
+
 Next work is tracked in issues labelled `status:ready`.

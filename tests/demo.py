@@ -89,5 +89,59 @@ class DemoProfileTest(unittest.TestCase):
         self.assertNotIn('"grant_type": "password"', script)
 
 
+    def test_demo_needs_only_docker_on_windows_mac_and_linux(self):
+        sh = (ROOT / "scripts/demo.sh").read_text()
+        ps = (ROOT / "scripts/demo.ps1").read_text()
+        for command in ("up", "down", "reset", "status"):
+            self.assertIn(f"  {command})", sh)
+            self.assertIn(f"'{command}'", ps)
+        for script in (sh, ps):
+            self.assertIn("--wait-timeout", script)
+            self.assertIn("demo-check", script)
+            self.assertIn("--volumes", script)
+        self.assertIn("\ndemo-check:", MAKEFILE)
+
+    def test_health_check_runs_in_a_container_on_the_compact_network(self):
+        check = service("demo-check")
+        self.assertEqual(check["profiles"], ["check"])
+        self.assertEqual(check["network_mode"], "service:compact")
+        self.assertEqual(check["environment"]["ARKAA_WEB"], "http://web:8080")
+        self.assertIn("../tests:/checks:ro", check["volumes"])
+        self.assertNotIn(":latest", check["image"])
+
+    def test_seed_data_is_synthetic_and_loaded_after_every_start(self):
+        seed = service("demo-seed")
+        self.assertEqual(seed["profiles"], ["seed"])
+        self.assertIn("./demo/seed.sql:/seed/seed.sql:ro", seed["volumes"])
+        self.assertEqual(seed["depends_on"]["postgres"]["condition"], "service_healthy")
+        sql = (ROOT / "compose/demo/seed.sql").read_text()
+        self.assertIn("ON_ERROR_STOP", sql)
+        self.assertEqual(sql.count("INSERT INTO"), sql.count("ON CONFLICT DO NOTHING"))
+        self.assertEqual(sql.count("INSERT INTO"), sql.count("to_regclass("))
+        self.assertIn(DEMO_USER, sql)
+        for script in ((ROOT / "scripts/demo.sh").read_text(), (ROOT / "scripts/demo.ps1").read_text(), MAKEFILE):
+            self.assertIn("demo-seed", script)
+            self.assertLess(script.index("--wait-timeout"), script.index("demo-seed"))
+
+    def test_windows_status_prints_container_lines_and_fails_on_an_unhealthy_container(self):
+        ps = (ROOT / "scripts/demo.ps1").read_text()
+        body = ps[ps.index("function Test-Containers"):ps.index("switch ($Command)")]
+        self.assertNotIn("Write-Output", body)
+        self.assertIn('Write-Host "PASS container', body)
+        self.assertIn('Write-Host "FAIL container', body)
+        self.assertIn("return -not $failed", body)
+        self.assertIn("$ErrorActionPreference = 'Continue'", body)
+
+    def test_printed_url_follows_web_port_from_env_file(self):
+        self.assertIn("^WEB_PORT=", (ROOT / "scripts/demo.sh").read_text())
+        self.assertIn("^WEB_PORT=", (ROOT / "scripts/demo.ps1").read_text())
+
+    def test_ci_runs_nightly_with_the_health_check(self):
+        flow = yaml.load((ROOT / ".github/workflows/demo-stack.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertIn("schedule", flow["on"])
+        run = " ".join(s.get("run", "") for s in flow["jobs"]["demo"]["steps"])
+        self.assertIn("scripts/demo.sh status", run)
+
+
 if __name__ == "__main__":
     unittest.main()

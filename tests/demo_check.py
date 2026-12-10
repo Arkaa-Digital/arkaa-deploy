@@ -1,0 +1,102 @@
+"""Health check for the running demo (DEP-015): one PASS/FAIL line per check.
+
+Runs inside the demo-check container (compose/dev.yml, profile "check"), which shares the network
+of the compact service, so the laptop needs only Docker. The shell is reached as http://web:8080
+and the issuer as http://localhost:8080 (compact-issuer). Synthetic demo credentials only.
+Exit status 1 when a required check fails; screen API checks that are not required yet print WARN.
+"""
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+os.environ.setdefault("ARKAA_WEB", "http://web:8080")
+import demo_signin  # noqa: E402  (reads ARKAA_WEB at import)
+
+WEB = demo_signin.WEB
+
+# Screen APIs the demo shows. required=False until the demo seed data grants the demo user access.
+SCREEN_APIS = [
+    ("Session", "/api/v1/me", True),
+    ("Organisation profile", "/api/organisation/v1/profile", False),
+    ("Facilities", "/api/organisation/v1/facilities", False),
+    ("Workflow pipelines", "/api/workflow/v1/pipelines", False),
+]
+
+
+def get(path, token=None):
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    request = urllib.request.Request(f"{WEB}{path}", headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, b""
+
+
+class Report:
+    def __init__(self):
+        self.failed = 0
+
+    def line(self, outcome, name, detail=""):
+        print(f"{outcome:4} {name}" + (f": {detail}" if detail else ""), flush=True)
+
+    def check(self, name, action, required=True):
+        try:
+            detail = action()
+        except Exception as error:  # every failure becomes one report line
+            detail = f"{type(error).__name__}: {error}"
+            self.line("FAIL" if required else "WARN", name, detail)
+            if required:
+                self.failed += 1
+            return None
+        self.line("PASS", name, detail if isinstance(detail, str) else "")
+        return detail
+
+
+def expect(status, wanted, path):
+    assert status == wanted, f"GET {path} returned {status}, expected {wanted}"
+
+
+def main():
+    report = Report()
+
+    def shell():
+        status, body = get("/")
+        expect(status, 200, "/")
+        assert b"<body" in body, "shell page has no body"
+        return "web shell served"
+
+    def config():
+        status, body = get("/assets/config.json")
+        expect(status, 200, "/assets/config.json")
+        authority = json.loads(body)["authority"]
+        assert authority == demo_signin.ISSUER, f"authority {authority}"
+        return authority
+
+    def anonymous():
+        status, _ = get("/api/v1/me")
+        expect(status, 401, "/api/v1/me without a token")
+        return "anonymous call refused"
+
+    report.check("Web shell", shell)
+    report.check("Runtime configuration", config)
+    report.check("API refuses anonymous calls", anonymous)
+    tokens = report.check(f"Sign-in as {demo_signin.USER}", demo_signin.sign_in)
+    if tokens:
+        for name, path, required in SCREEN_APIS:
+            def screen(path=path):
+                status, _ = get(path, tokens["access_token"])
+                expect(status, 200, path)
+                return f"GET {path} 200"
+            report.check(name, screen, required)
+        report.check("Sign-out", lambda: demo_signin.sign_out(tokens) or "refresh token refused afterwards")
+
+    print("demo check " + ("passed" if report.failed == 0 else f"failed: {report.failed} check(s)"), flush=True)
+    return 1 if report.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

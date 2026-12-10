@@ -2,12 +2,15 @@ name: Demo stack
 
 # DEP-014: start the demo profile from the three public repositories, sign in as the demo user,
 # load GET /api/v1/me and sign out. The arkaa-web running-stack browser test (pnpm e2e:stack)
-# runs as well once the checked-out web revision provides it.
+# runs as well once the checked-out web revision provides it. DEP-015: nightly from the latest main
+# of each repository, plus the demo health check (scripts/demo.sh status).
 
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 1 * * *'
   workflow_dispatch:
     inputs:
       platform-ref:
@@ -48,6 +51,12 @@ jobs:
           WEB_SRC: ../../arkaa-web
           KEEP_DEMO: '1'
         run: bash tests/demo-smoke.sh
+      - name: Demo health check (containers, sign-in, screen APIs)
+        working-directory: arkaa-deploy
+        env:
+          PLATFORM_SRC: ../../arkaa-platform
+          WEB_SRC: ../../arkaa-web
+        run: bash scripts/demo.sh status
       - name: Check for the web running-stack test
         id: web
         working-directory: arkaa-web

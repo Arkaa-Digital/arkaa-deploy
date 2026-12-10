@@ -1,0 +1,82 @@
+"""Unit test for tests/demo_check.py (DEP-015) against a stub shell; no Docker needed."""
+
+import contextlib
+import http.server
+import io
+import json
+import os
+import sys
+import threading
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+
+class Shell(http.server.BaseHTTPRequestHandler):
+    forbidden = set()
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, body=b"", kind="application/json"):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/":
+            return self.reply(200, b"<html><body></body></html>", "text/html")
+        if self.path == "/assets/config.json":
+            return self.reply(200, json.dumps({"authority": "http://localhost:8080/realms/arkaa-dev"}).encode())
+        if not self.headers.get("Authorization"):
+            return self.reply(401)
+        if self.path in Shell.forbidden:
+            return self.reply(403)
+        return self.reply(200, b"{}")
+
+
+class DemoCheckTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Shell)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        os.environ["ARKAA_WEB"] = f"http://127.0.0.1:{cls.server.server_port}"
+        import demo_check
+        cls.check = demo_check
+        demo_check.demo_signin.sign_in = lambda: {"access_token": "t", "refresh_token": "r"}
+        demo_check.demo_signin.sign_out = lambda tokens: None
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+
+    def run_check(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = self.check.main()
+        return code, out.getvalue().splitlines()
+
+    def test_all_checks_pass_with_one_line_each(self):
+        Shell.forbidden = set()
+        code, lines = self.run_check()
+        self.assertEqual(code, 0, lines)
+        names = ["Web shell", "Runtime configuration", "API refuses anonymous calls", "Sign-in as tenant-admin",
+                 *[name for name, _, _ in self.check.SCREEN_APIS], "Sign-out"]
+        self.assertEqual([line.split(":")[0][5:] for line in lines[:-1]], names)
+        self.assertTrue(all(line.startswith("PASS ") for line in lines[:-1]), lines)
+        self.assertEqual(lines[-1], "demo check passed")
+
+    def test_required_api_failure_fails_and_optional_one_warns(self):
+        Shell.forbidden = {"/api/v1/me", "/api/organisation/v1/facilities"}
+        code, lines = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL Session: AssertionError: GET /api/v1/me returned 403, expected 200", lines)
+        self.assertTrue(any(line.startswith("WARN Facilities:") for line in lines), lines)
+        self.assertEqual(lines[-1], "demo check failed: 1 check(s)")
+
+
+if __name__ == "__main__":
+    unittest.main()
