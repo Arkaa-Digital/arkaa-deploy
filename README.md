@@ -72,7 +72,8 @@ Prerequisites: Docker Desktop (on Windows with the WSL 2 engine) and Git. Nothin
    cd arkaa-deploy
    ```
 
-2. Start the demo. The first run builds the images and takes several minutes.
+2. Start the demo. The first run builds the images: about 5 minutes in CI, 10 to 20 minutes on a
+   laptop with an empty Docker cache.
 
    | | Windows (PowerShell) | Mac / Linux |
    | --- | --- | --- |
