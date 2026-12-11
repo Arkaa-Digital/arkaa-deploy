@@ -142,6 +142,19 @@ class DemoProfileTest(unittest.TestCase):
         run = " ".join(s.get("run", "") for s in flow["jobs"]["demo"]["steps"])
         self.assertIn("scripts/demo.sh status", run)
 
+    def test_ci_runs_the_windows_script_against_the_same_demo(self):
+        flow = yaml.load((ROOT / ".github/workflows/demo-stack.yml").read_text(), Loader=yaml.BaseLoader)
+        steps = flow["jobs"]["demo"]["steps"]
+        runs = [s.get("run", "") for s in steps]
+        ps = [r for r in runs if "scripts/demo.ps1" in r]
+        self.assertTrue(ps, "demo.ps1 is never executed in CI")
+        script = " ".join(ps)
+        self.assertIn("pwsh -NoProfile -File scripts/demo.ps1 up", script)
+        self.assertIn("pwsh -NoProfile -File scripts/demo.ps1 status", script)
+        # Runs after the bash health check and before the demo is removed.
+        self.assertLess(runs.index(next(r for r in runs if "scripts/demo.sh status" in r)), runs.index(ps[0]))
+        self.assertLess(runs.index(ps[-1]), runs.index(next(r for r in runs if "demo-reset" in r)))
+
 
 if __name__ == "__main__":
     unittest.main()
