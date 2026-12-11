@@ -114,6 +114,10 @@ Troubleshooting
   with the demo user.
 - The checkouts are elsewhere: set `PLATFORM_SRC` and `WEB_SRC` in `.env` (paths relative to
   `compose/`).
+- The first `up` stops with `429 Too Many Requests` from `repo.maven.apache.org` or another
+  download site: the site is limiting requests; run `up` again after a minute.
+- On Windows the platform build stops with `./mvnw: not found`: the clone has CRLF line endings.
+  Update arkaa-platform (`git pull`) and run `up` again.
 
 ## Licence
 
