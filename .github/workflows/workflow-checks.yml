@@ -23,6 +23,7 @@ jobs:
           "$RUNNER_TEMP/workflow-tests/bin/python" tests/workflows.py
           "$RUNNER_TEMP/workflow-tests/bin/python" tests/demo.py
           python3 tests/demo_check_test.py
+          "$RUNNER_TEMP/workflow-tests/bin/python" tests/demo_nightly.py
       - name: Check the development realm
         run: python3 tests/realm.py
 
