@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local demo with only Docker and Git (DEP-015). Same steps as the make targets.
-#   scripts/demo.sh up       build and start the demo, wait until every service is healthy
+#   scripts/demo.sh up       check Docker and the ports, build and start the demo, wait until healthy
 #   scripts/demo.sh down     stop the demo, keep its data
 #   scripts/demo.sh reset    stop the demo and delete its data (next "up" starts fresh)
 #   scripts/demo.sh status   one PASS/FAIL line per container and per check (sign-in, APIs)
@@ -27,8 +27,55 @@ containers() {
   return "$failed"
 }
 
+# The .env setting behind each published port ("service target" -> variable).
+port_setting() {
+  case "$1 $2" in
+    "postgres 5432") echo POSTGRES_PORT ;;
+    "keycloak 8080") echo KEYCLOAK_PORT ;;
+    "minio 9000") echo MINIO_API_PORT ;;
+    "minio 9001") echo MINIO_CONSOLE_PORT ;;
+    "valkey 6379") echo VALKEY_PORT ;;
+    "mailpit 1025") echo SMTP_PORT ;;
+    "mailpit 8025") echo MAILPIT_PORT ;;
+    "compact 8081") echo COMPACT_PORT ;;
+    "web 8080") echo WEB_PORT ;;
+    *) echo "the port of $1" ;;
+  esac
+}
+
+# "service target published" for every port of the demo, resolved by compose exactly as "up" does
+# (shell, then .env with its quoting and comments, then the compose default).
+published_ports() {
+  "${compose[@]}" --profile demo config | awk '
+    /^[^ ]/ { in_services = ($0 == "services:") }
+    in_services && /^  [A-Za-z0-9_.-]+:$/ { service = $1; sub(/:$/, "", service) }
+    in_services && $1 == "target:" { target = $2 }
+    in_services && $1 == "published:" { port = $2; gsub(/"/, "", port); print service, target, port }'
+}
+
+# Stops "up" early with a clear message instead of a failure deep inside the image build.
+preflight() {
+  if ! docker info >/dev/null 2>&1; then
+    echo "Docker is not running. Start Docker Desktop, wait until it shows it is running, then run this again." >&2
+    return 1
+  fi
+  # A second "up" on a running demo finds its own ports in use; that is fine.
+  [ -z "$("${compose[@]}" --profile demo ps -q 2>/dev/null)" ] || return 0
+  local failed=0 ports service target port
+  ports=$(published_ports) || return 1
+  while read -r service target port; do
+    [ -n "$port" ] || continue
+    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+      echo "Port $port ($service) is already in use by another program. Stop that program, or set a free port in .env ($(port_setting "$service" "$target")=<port>), then run this again." >&2
+      failed=1
+    fi
+  done <<< "$ports"
+  return "$failed"
+}
+
 case "${1:-}" in
   up)
+    preflight || exit 1
     "${compose[@]}" --profile demo up -d --build --wait --wait-timeout 600
     "${compose[@]}" --profile seed run --rm --no-deps demo-seed
     port=${WEB_PORT:-$(sed -n 's/^WEB_PORT=\([0-9][0-9]*\).*/\1/p' .env | head -n 1)}
