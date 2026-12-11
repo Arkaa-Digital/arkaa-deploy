@@ -57,6 +57,19 @@ jobs:
           PLATFORM_SRC: ../../arkaa-platform
           WEB_SRC: ../../arkaa-web
         run: bash scripts/demo.sh status
+      - name: Windows script on the running demo (demo.ps1 up again, then status)
+        # The owner runs the demo on Windows with demo.ps1. PowerShell 7 on the runner executes the
+        # same script: a second "up" on a running demo must stay healthy and reload the seed data
+        # without errors, and "status" must pass.
+        working-directory: arkaa-deploy
+        env:
+          PLATFORM_SRC: ../../arkaa-platform
+          WEB_SRC: ../../arkaa-web
+        run: |
+          set -o pipefail
+          pwsh -NoProfile -File scripts/demo.ps1 up | tee "$RUNNER_TEMP/demo-ps1-up.txt"
+          grep -q '^Arkaa demo: http://localhost:' "$RUNNER_TEMP/demo-ps1-up.txt"
+          pwsh -NoProfile -File scripts/demo.ps1 status
       - name: Check for the web running-stack test
         id: web
         working-directory: arkaa-web
