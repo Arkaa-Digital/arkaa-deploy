@@ -1,5 +1,5 @@
 # Local demo on Windows with only Docker Desktop and Git (DEP-015). Same steps as scripts/demo.sh.
-#   .\scripts\demo.ps1 up       build and start the demo, wait until every service is healthy
+#   .\scripts\demo.ps1 up       check Docker and the ports, build and start the demo, wait until healthy
 #   .\scripts\demo.ps1 down     stop the demo, keep its data
 #   .\scripts\demo.ps1 reset    stop the demo and delete its data (next "up" starts fresh)
 #   .\scripts\demo.ps1 status   one PASS/FAIL line per container and per check (sign-in, APIs)
@@ -36,8 +36,51 @@ function Test-Containers {
     return -not $failed
 }
 
+# The port compose publishes for a service: the shell value, then .env, then the compose default.
+function Get-EnvPort([string]$Name, [string]$Default) {
+    $value = [Environment]::GetEnvironmentVariable($Name)
+    if (-not $value) {
+        $match = Select-String -Path .env -Pattern "^$Name=(\d+)" | Select-Object -First 1
+        if ($match) { $value = $match.Matches[0].Groups[1].Value }
+    }
+    if ($value) { return $value } else { return $Default }
+}
+
+function Test-PortInUse([int]$Port) {
+    $client = New-Object System.Net.Sockets.TcpClient
+    try { return $client.ConnectAsync('127.0.0.1', $Port).Wait(1000) } catch { return $false } finally { $client.Dispose() }
+}
+
+# Stops "up" early with a clear message instead of a failure deep inside the image build.
+function Test-Preflight {
+    $ErrorActionPreference = 'Continue'
+    $dockerOk = $false
+    try { & docker info *> $null; $dockerOk = ($LASTEXITCODE -eq 0) } catch { $dockerOk = $false }
+    if (-not $dockerOk) {
+        [Console]::Error.WriteLine('Docker is not running. Start Docker Desktop, wait until it shows it is running, then run this again.')
+        return $false
+    }
+    # A second "up" on a running demo finds its own ports in use; that is fine.
+    $running = (& docker @compose --profile demo ps -q 2>$null | Out-String).Trim()
+    if ($running) { return $true }
+    $ports = [ordered]@{
+        POSTGRES_PORT = '5432'; KEYCLOAK_PORT = '8080'; MINIO_API_PORT = '9000'; MINIO_CONSOLE_PORT = '9001'
+        VALKEY_PORT = '6379'; SMTP_PORT = '1025'; MAILPIT_PORT = '8025'; COMPACT_PORT = '8081'; WEB_PORT = '4200'
+    }
+    $failed = $false
+    foreach ($name in $ports.Keys) {
+        $port = Get-EnvPort $name $ports[$name]
+        if (Test-PortInUse ([int]$port)) {
+            [Console]::Error.WriteLine("Port $port is already in use by another program. Stop that program, or set a free port in .env ($name=<port>), then run this again.")
+            $failed = $true
+        }
+    }
+    return -not $failed
+}
+
 switch ($Command) {
     'up' {
+        if (-not (Test-Preflight)) { exit 1 }
         $code = Invoke-Compose @('--profile', 'demo', 'up', '-d', '--build', '--wait', '--wait-timeout', '600')
         if ($code -ne 0) { exit $code }
         $code = Invoke-Compose @('--profile', 'seed', 'run', '--rm', '--no-deps', 'demo-seed')

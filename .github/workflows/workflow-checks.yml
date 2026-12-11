@@ -25,6 +25,8 @@ jobs:
           python3 tests/demo_check_test.py
       - name: Check the development realm
         run: python3 tests/realm.py
+      - name: Check the demo pre-flight (bash and PowerShell)
+        run: python3 tests/demo_preflight_test.py
 
       - name: Check customer manifests
         run: |
