@@ -106,7 +106,8 @@ Exit status 1 on any FAIL.
 `tests/demo-smoke.sh` brings the profile up and runs the sign-in test (`tests/demo_signin.py`). The
 `Demo stack` workflow runs it and `scripts/demo.sh status` nightly and on demand from the latest
 main of the three repositories, plus the arkaa-web browser test `pnpm e2e:stack` when the web
-revision has it.
+revision has it. Its `windows-checkout` job clones with `core.autocrlf=true`, as Git for Windows
+does by default, and builds both demo images from those clones.
 
 Troubleshooting
 
@@ -116,6 +117,10 @@ Troubleshooting
   with the demo user.
 - The checkouts are elsewhere: set `PLATFORM_SRC` and `WEB_SRC` in `.env` (paths relative to
   `compose/`).
+- The first `up` stops with `429 Too Many Requests` from `repo.maven.apache.org` or another
+  download site: the site is limiting requests; run `up` again after a minute.
+- On Windows the platform build stops with `./mvnw: not found`: the clone has CRLF line endings.
+  Update arkaa-platform (`git pull`) and run `up` again.
 
 ## Licence
 

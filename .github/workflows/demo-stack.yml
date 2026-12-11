@@ -98,3 +98,40 @@ jobs:
         if: always()
         working-directory: arkaa-deploy
         run: make demo-reset
+
+  # DEP-015: the owner clones on Windows, where Git for Windows defaults to core.autocrlf=true and
+  # checks out text files with CRLF. Both demo images must still build from such clones.
+  windows-checkout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out text files with CRLF, as Git for Windows does
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: arkaa-deploy
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Arkaa-Digital/arkaa-platform
+          ref: ${{ inputs.platform-ref || 'main' }}
+          path: arkaa-platform
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Arkaa-Digital/arkaa-web
+          ref: ${{ inputs.web-ref || 'main' }}
+          path: arkaa-web
+          persist-credentials: false
+      - name: Confirm the clones have CRLF line endings
+        run: |
+          grep -q $'\r$' arkaa-platform/pom.xml
+          grep -q $'\r$' arkaa-web/package.json
+      - name: Build the platform and web images from these clones
+        working-directory: arkaa-deploy
+        env:
+          PLATFORM_SRC: ../../arkaa-platform
+          WEB_SRC: ../../arkaa-web
+        run: |
+          cp .env.example .env
+          docker compose --env-file .env -f compose/dev.yml --profile demo build compact web
