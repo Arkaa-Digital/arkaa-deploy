@@ -36,14 +36,11 @@ function Test-Containers {
     return -not $failed
 }
 
-# The port compose publishes for a service: the shell value, then .env, then the compose default.
-function Get-EnvPort([string]$Name, [string]$Default) {
-    $value = [Environment]::GetEnvironmentVariable($Name)
-    if (-not $value) {
-        $match = Select-String -Path .env -Pattern "^$Name=(\d+)" | Select-Object -First 1
-        if ($match) { $value = $match.Matches[0].Groups[1].Value }
-    }
-    if ($value) { return $value } else { return $Default }
+# The .env setting behind each published port ("service target" -> variable).
+$portSettings = @{
+    'postgres 5432' = 'POSTGRES_PORT'; 'keycloak 8080' = 'KEYCLOAK_PORT'; 'minio 9000' = 'MINIO_API_PORT'
+    'minio 9001' = 'MINIO_CONSOLE_PORT'; 'valkey 6379' = 'VALKEY_PORT'; 'mailpit 1025' = 'SMTP_PORT'
+    'mailpit 8025' = 'MAILPIT_PORT'; 'compact 8081' = 'COMPACT_PORT'; 'web 8080' = 'WEB_PORT'
 }
 
 function Test-PortInUse([int]$Port) {
@@ -63,16 +60,21 @@ function Test-Preflight {
     # A second "up" on a running demo finds its own ports in use; that is fine.
     $running = (& docker @compose --profile demo ps -q 2>$null | Out-String).Trim()
     if ($running) { return $true }
-    $ports = [ordered]@{
-        POSTGRES_PORT = '5432'; KEYCLOAK_PORT = '8080'; MINIO_API_PORT = '9000'; MINIO_CONSOLE_PORT = '9001'
-        VALKEY_PORT = '6379'; SMTP_PORT = '1025'; MAILPIT_PORT = '8025'; COMPACT_PORT = '8081'; WEB_PORT = '4200'
-    }
+    # Ports resolved by compose exactly as "up" does (shell, then .env with its quoting and comments, then the default).
+    $json = (& docker @compose --profile demo config --format json | Out-String)
+    if ($LASTEXITCODE -ne 0) { return $false }
+    $config = $json | ConvertFrom-Json
     $failed = $false
-    foreach ($name in $ports.Keys) {
-        $port = Get-EnvPort $name $ports[$name]
-        if (Test-PortInUse ([int]$port)) {
-            [Console]::Error.WriteLine("Port $port is already in use by another program. Stop that program, or set a free port in .env ($name=<port>), then run this again.")
-            $failed = $true
+    foreach ($service in $config.services.PSObject.Properties) {
+        foreach ($mapping in @($service.Value.ports)) {
+            if (-not $mapping -or -not $mapping.published) { continue }
+            $port = [int]"$($mapping.published)"
+            if (Test-PortInUse $port) {
+                $setting = $portSettings["$($service.Name) $($mapping.target)"]
+                if (-not $setting) { $setting = "the port of $($service.Name)" }
+                [Console]::Error.WriteLine("Port $port ($($service.Name)) is already in use by another program. Stop that program, or set a free port in .env ($setting=<port>), then run this again.")
+                $failed = $true
+            }
         }
     }
     return -not $failed

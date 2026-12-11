@@ -27,11 +27,30 @@ containers() {
   return "$failed"
 }
 
-# The port compose publishes for a service: the shell value, then .env, then the compose default.
-env_port() {
-  local value=${!1:-}
-  [ -n "$value" ] || value=$(sed -n "s/^$1=\([0-9][0-9]*\).*/\1/p" .env | head -n 1)
-  echo "${value:-$2}"
+# The .env setting behind each published port ("service target" -> variable).
+port_setting() {
+  case "$1 $2" in
+    "postgres 5432") echo POSTGRES_PORT ;;
+    "keycloak 8080") echo KEYCLOAK_PORT ;;
+    "minio 9000") echo MINIO_API_PORT ;;
+    "minio 9001") echo MINIO_CONSOLE_PORT ;;
+    "valkey 6379") echo VALKEY_PORT ;;
+    "mailpit 1025") echo SMTP_PORT ;;
+    "mailpit 8025") echo MAILPIT_PORT ;;
+    "compact 8081") echo COMPACT_PORT ;;
+    "web 8080") echo WEB_PORT ;;
+    *) echo "the port of $1" ;;
+  esac
+}
+
+# "service target published" for every port of the demo, resolved by compose exactly as "up" does
+# (shell, then .env with its quoting and comments, then the compose default).
+published_ports() {
+  "${compose[@]}" --profile demo config | awk '
+    /^[^ ]/ { in_services = ($0 == "services:") }
+    in_services && /^  [A-Za-z0-9_.-]+:$/ { service = $1; sub(/:$/, "", service) }
+    in_services && $1 == "target:" { target = $2 }
+    in_services && $1 == "published:" { port = $2; gsub(/"/, "", port); print service, target, port }'
 }
 
 # Stops "up" early with a clear message instead of a failure deep inside the image build.
@@ -42,16 +61,15 @@ preflight() {
   fi
   # A second "up" on a running demo finds its own ports in use; that is fine.
   [ -z "$("${compose[@]}" --profile demo ps -q 2>/dev/null)" ] || return 0
-  local failed=0 pair var port
-  for pair in POSTGRES_PORT:5432 KEYCLOAK_PORT:8080 MINIO_API_PORT:9000 MINIO_CONSOLE_PORT:9001 \
-    VALKEY_PORT:6379 SMTP_PORT:1025 MAILPIT_PORT:8025 COMPACT_PORT:8081 WEB_PORT:4200; do
-    var=${pair%%:*}
-    port=$(env_port "$var" "${pair#*:}")
+  local failed=0 ports service target port
+  ports=$(published_ports) || return 1
+  while read -r service target port; do
+    [ -n "$port" ] || continue
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
-      echo "Port $port is already in use by another program. Stop that program, or set a free port in .env ($var=<port>), then run this again." >&2
+      echo "Port $port ($service) is already in use by another program. Stop that program, or set a free port in .env ($(port_setting "$service" "$target")=<port>), then run this again." >&2
       failed=1
     fi
-  done
+  done <<< "$ports"
   return "$failed"
 }
 
