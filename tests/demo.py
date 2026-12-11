@@ -142,6 +142,18 @@ class DemoProfileTest(unittest.TestCase):
         run = " ".join(s.get("run", "") for s in flow["jobs"]["demo"]["steps"])
         self.assertIn("scripts/demo.sh status", run)
 
+    def test_ci_builds_the_images_from_a_windows_style_checkout(self):
+        # Git for Windows defaults to core.autocrlf=true: the images must still build from such clones.
+        flow = yaml.load((ROOT / ".github/workflows/demo-stack.yml").read_text(), Loader=yaml.BaseLoader)
+        steps = flow["jobs"]["windows-checkout"]["steps"]
+        autocrlf = next(i for i, s in enumerate(steps) if "core.autocrlf true" in s.get("run", ""))
+        checkouts = [i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/checkout@")]
+        repos = {steps[i].get("with", {}).get("repository", "Arkaa-Digital/arkaa-deploy") for i in checkouts}
+        self.assertEqual(repos, {"Arkaa-Digital/arkaa-deploy", "Arkaa-Digital/arkaa-platform", "Arkaa-Digital/arkaa-web"})
+        self.assertTrue(all(autocrlf < i for i in checkouts))
+        run = " ".join(s.get("run", "") for s in steps)
+        self.assertIn("build compact web", run)
+
 
 if __name__ == "__main__":
     unittest.main()

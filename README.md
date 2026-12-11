@@ -103,7 +103,8 @@ instead of FAIL until the demo seed data gives the demo user access. Exit status
 `tests/demo-smoke.sh` brings the profile up and runs the sign-in test (`tests/demo_signin.py`). The
 `Demo stack` workflow runs it and `scripts/demo.sh status` nightly and on demand from the latest
 main of the three repositories, plus the arkaa-web browser test `pnpm e2e:stack` when the web
-revision has it.
+revision has it. Its `windows-checkout` job clones with `core.autocrlf=true`, as Git for Windows
+does by default, and builds both demo images from those clones.
 
 Troubleshooting
 
