@@ -13,7 +13,20 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
+BRANDED = (
+    '<html><head><title>Arkaa</title>'
+    '<link href="/resources/x/login/arkaa/css/arkaa.css" rel="stylesheet" /></head>'
+    '<body><img class="arkaa-logo" src="/resources/x/login/arkaa/img/arkaa-logo.webp" alt="Arkaa">'
+    '<h1>Sign in</h1><form id="kc-form-login"></form></body></html>'
+)
+DEFAULT_THEME = (
+    '<html><head><title>Sign in to arkaa-dev</title></head>'
+    '<body><div id="kc-header-wrapper">Keycloak</div></body></html>'
+)
+
+
 class Shell(http.server.BaseHTTPRequestHandler):
+    sign_in_page = BRANDED
     forbidden = set()
     broken = set()
     posts = []
@@ -67,6 +80,7 @@ class DemoCheckTest(unittest.TestCase):
         cls.check = demo_check
         demo_check.demo_signin.sign_in = lambda: {"access_token": "t", "refresh_token": "r"}
         demo_check.demo_signin.sign_out = lambda tokens: None
+        demo_check.demo_signin.sign_in_page = lambda: Shell.sign_in_page
 
     @classmethod
     def tearDownClass(cls):
@@ -76,6 +90,7 @@ class DemoCheckTest(unittest.TestCase):
         Shell.forbidden = set()
         Shell.broken = set()
         Shell.posts = []
+        Shell.sign_in_page = BRANDED
 
     def run_check(self):
         out = io.StringIO()
@@ -87,7 +102,8 @@ class DemoCheckTest(unittest.TestCase):
         Shell.forbidden = set()
         code, lines = self.run_check()
         self.assertEqual(code, 0, lines)
-        names = ["Web shell", "Runtime configuration", "API refuses anonymous calls", "Sign-in as tenant-admin",
+        names = ["Web shell", "Runtime configuration", "API refuses anonymous calls", "Sign-in page branded",
+                 "Sign-in as tenant-admin",
                  *[api[0] for api in self.check.SCREEN_APIS], "Sign-out"]
         self.assertEqual([line.split(":")[0][5:] for line in lines[:-1]], names)
         self.assertTrue(all(line.startswith("PASS ") for line in lines[:-1]), lines)
@@ -130,6 +146,16 @@ class DemoCheckTest(unittest.TestCase):
             "not served by the compact build yet (CORE-021), the screen shows sample data",
             lines,
         )
+
+    def test_sign_in_page_with_the_default_theme_fails_with_a_reset_hint(self):
+        Shell.sign_in_page = DEFAULT_THEME
+        code, lines = self.run_check()
+        self.assertEqual(code, 1)
+        line = next(line for line in lines if line.startswith("FAIL Sign-in page branded"))
+        self.assertIn("page title is 'Sign in to arkaa-dev', expected 'Arkaa'", line)
+        self.assertIn("page shows 'keycloak'", line)
+        self.assertIn("run demo reset, then demo up", line)
+        self.assertEqual(lines[-1], "demo check failed: 1 check(s)")
 
 
 if __name__ == "__main__":

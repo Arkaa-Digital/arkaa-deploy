@@ -31,6 +31,8 @@ services:
     volumes:
       - keycloak-data:/opt/keycloak/data
       - ./keycloak/arkaa-dev-realm.json:/opt/keycloak/data/import/arkaa-dev-realm.json:ro
+      # Arkaa sign-in pages and e-mails (DEP-016); the realm selects them as loginTheme/emailTheme.
+      - ./keycloak/themes/arkaa:/opt/keycloak/themes/arkaa:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -191,6 +193,24 @@ services:
       - ../tests:/checks:ro
     working_dir: /checks
     command: ["python", "-u", "demo_check.py"]
+    restart: "no"
+
+  # Sign-in page checks (DEP-016, Demo stack workflow): lockout, reset e-mail, update-password page.
+  # Creates and deletes its own synthetic users; not part of demo status.
+  login-check:
+    profiles: ["check"]
+    image: python:3.13.1-alpine
+    network_mode: service:compact
+    environment:
+      TZ: UTC
+      ARKAA_WEB: http://web:8080
+      ARKAA_MAILPIT: http://mailpit:8025
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?Set Keycloak admin user in .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set Keycloak admin password in .env}
+    volumes:
+      - ../tests:/checks:ro
+    working_dir: /checks
+    command: ["python", "-u", "login_flows.py"]
     restart: "no"
 
   # Demo seed data (DEP-015): synthetic tenant, facilities and number series. Run by demo.sh / demo.ps1

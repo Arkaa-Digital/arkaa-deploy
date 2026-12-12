@@ -1,0 +1,184 @@
+/* Arkaa sign-in pages (DEP-016). Colours are the approved WEB-024 tokens (arkaa-web libs/ui/tokens.css):
+   white ground, orange accent, beige brand panel. Inter is bundled (SIL Open Font License, fonts/OFL.txt). */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+:root {
+  --arkaa-primary: #bc5b00;
+  --arkaa-primary-dark: #a64f00;
+  --arkaa-primary-contrast: #ffffff;
+  --arkaa-brand: #6b2e2e;
+  --arkaa-background: #ffffff;
+  --arkaa-beige: #f7f2ea;
+  --arkaa-border: #ece5dc;
+  --arkaa-border-strong: #dcd2c5;
+  --arkaa-text: #2a2320;
+  --arkaa-text-muted: #6e625b;
+  --arkaa-error: #9b1c1c;
+  --arkaa-error-soft: #fdecec;
+  --arkaa-success: #2e6b3a;
+  --arkaa-success-soft: #eaf5ec;
+  --arkaa-warning: #8a4100;
+  --arkaa-warning-soft: #fff1e0;
+  --arkaa-info: #1f4e8c;
+  --arkaa-info-soft: #e8f0fb;
+  --arkaa-font: 'Inter Variable', Arial, sans-serif;
+
+  /* The form controls come from the parent theme; point their colours and fonts at Arkaa. */
+  --pf-v5-global--FontFamily--text: var(--arkaa-font);
+  --pf-v5-global--FontFamily--heading: var(--arkaa-font);
+  --pf-v5-global--primary-color--100: var(--arkaa-primary);
+  --pf-v5-global--primary-color--200: var(--arkaa-primary-dark);
+  --pf-v5-global--active-color--100: var(--arkaa-primary);
+  --pf-v5-global--link--Color: var(--arkaa-primary);
+  --pf-v5-global--link--Color--hover: var(--arkaa-primary-dark);
+  --pf-v5-global--Color--100: var(--arkaa-text);
+  --pf-v5-global--Color--200: var(--arkaa-text-muted);
+  --pf-v5-global--danger-color--100: var(--arkaa-error);
+  --pf-v5-global--BorderRadius--sm: 6px;
+  color-scheme: light;
+}
+
+html.arkaa-html,
+body.arkaa-body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--arkaa-background);
+  color: var(--arkaa-text);
+  font-family: var(--arkaa-font);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.arkaa-frame {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: 1fr;
+}
+
+.arkaa-brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px 16px;
+  background: var(--arkaa-beige);
+  color: var(--arkaa-brand);
+}
+
+.arkaa-logo {
+  height: 48px;
+  width: auto;
+  align-self: flex-start;
+  mix-blend-mode: multiply; /* the logo's white ground takes the panel colour */
+}
+
+.arkaa-tagline {
+  margin: 0;
+  max-width: 24rem;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--arkaa-text-muted);
+}
+
+.arkaa-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px 16px 40px;
+}
+
+.arkaa-card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 400px;
+  padding: 24px;
+  border: 1px solid var(--arkaa-border);
+  border-radius: 10px;
+  background: var(--arkaa-background);
+}
+
+.arkaa-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.arkaa-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 600;
+  color: var(--arkaa-brand);
+}
+
+.arkaa-required {
+  margin: 0 0 12px;
+  color: var(--arkaa-text-muted);
+  font-size: 12px;
+}
+
+.arkaa-alert {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border-left: 4px solid currentColor;
+}
+.arkaa-alert-error { background: var(--arkaa-error-soft); color: var(--arkaa-error); }
+.arkaa-alert-success { background: var(--arkaa-success-soft); color: var(--arkaa-success); }
+.arkaa-alert-warning { background: var(--arkaa-warning-soft); color: var(--arkaa-warning); }
+.arkaa-alert-info { background: var(--arkaa-info-soft); color: var(--arkaa-info); }
+
+.arkaa-info {
+  margin-top: 16px;
+  color: var(--arkaa-text-muted);
+}
+
+.arkaa-card-footer:empty { display: none; }
+
+.arkaa-card .pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--arkaa-primary);
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--arkaa-primary-dark);
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--arkaa-primary-dark);
+  --pf-v5-c-button--m-primary--Color: var(--arkaa-primary-contrast);
+  min-height: 40px;
+  font-weight: 600;
+}
+
+.arkaa-card a,
+.arkaa-card .pf-v5-c-button.pf-m-link {
+  color: var(--arkaa-primary);
+}
+
+.arkaa-card a:focus-visible,
+.arkaa-card button:focus-visible,
+.arkaa-card input:focus-visible {
+  outline: 2px solid var(--arkaa-primary);
+  outline-offset: 2px;
+}
+
+/* Restart-login button: the text is for screen readers and the tooltip only. */
+.kc-login-tooltip { position: relative; }
+.kc-login-tooltip .kc-tooltip-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Tablet and desktop: brand panel left, form right (approved sign-in canvas). */
+@media (min-width: 768px) {
+  .arkaa-frame { grid-template-columns: minmax(280px, 1fr) minmax(400px, 1fr); }
+  .arkaa-brand { padding: 40px; gap: 16px; }
+  .arkaa-logo { height: 64px; }
+  .arkaa-main { align-items: center; padding: 40px; }
+}

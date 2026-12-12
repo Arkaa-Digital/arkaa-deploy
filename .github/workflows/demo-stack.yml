@@ -57,6 +57,26 @@ jobs:
           PLATFORM_SRC: ../../arkaa-platform
           WEB_SRC: ../../arkaa-web
         run: bash scripts/demo.sh status
+      - name: Sign-in pages (lockout, reset e-mail, update password, error and sign-out pages)
+        working-directory: arkaa-deploy
+        env:
+          PLATFORM_SRC: ../../arkaa-platform
+          WEB_SRC: ../../arkaa-web
+        run: docker compose --env-file .env -f compose/dev.yml --profile demo --profile check run --rm --no-deps login-check
+      - name: Sign-in page screenshots at 360, 768 and 1440 px
+        working-directory: arkaa-deploy
+        run: |
+          python3 -m venv "$RUNNER_TEMP/screens"
+          "$RUNNER_TEMP/screens/bin/pip" install --quiet --only-binary=:all: playwright==1.65.2
+          "$RUNNER_TEMP/screens/bin/python" -m playwright install --with-deps chromium
+          "$RUNNER_TEMP/screens/bin/python" tests/login_screens.py "$RUNNER_TEMP/login-screens"
+      - name: Keep the sign-in screenshots
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: login-screens
+          path: ${{ runner.temp }}/login-screens
+          if-no-files-found: ignore
       - name: Windows script on the running demo (demo.ps1 up again, then status)
         # The owner runs the demo on Windows with demo.ps1. PowerShell 7 on the runner executes the
         # same script: a second "up" on a running demo must stay healthy and reload the seed data
