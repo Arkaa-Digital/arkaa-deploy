@@ -47,5 +47,8 @@ manifest's `web` settings (`authority`, `clientId`, `apiBaseUrl`); see [manifest
 DEP-015 adds `scripts/demo.sh` and `scripts/demo.ps1` (`up`, `down`, `reset`, `status`), so the demo
 needs only Docker and Git, the `demo-check` container behind `status` and the nightly demo run, and
 the `demo-seed` step that loads `compose/demo/seed.sql` (synthetic tenant, facilities, number series).
+The `Demo nightly alert` workflow (`scripts/nightly-demo-alert.sh`) opens one "Nightly demo run
+failing" issue when the scheduled run fails, comments on it while it keeps failing and closes it on the
+next passing run.
 
 Next work is tracked in issues labelled `status:ready`.

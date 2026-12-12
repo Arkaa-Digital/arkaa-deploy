@@ -1,0 +1,32 @@
+name: Demo nightly alert
+
+# DEP-015: turn the result of the scheduled Demo stack run into one tracked issue, so a broken
+# demo on the latest main of the three repositories is seen the next morning.
+
+on:
+  workflow_run:
+    workflows: [Demo stack]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  alert:
+    if: github.event.workflow_run.event == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Open, update or close the nightly demo issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: bash scripts/nightly-demo-alert.sh
