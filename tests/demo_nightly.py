@@ -76,6 +76,20 @@ class NightlyDemoAlertTests(unittest.TestCase):
     def test_cancelled_run_changes_nothing(self):
         self.assertFalse([c for c in run_alert("cancelled", open_issue="41") if "-X" in c])
 
+    def test_demo_stack_has_two_daily_slots_far_apart(self):
+        # Scheduled runs have started up to 15 hours late; a second slot keeps a fresh proof each day.
+        flow = yaml.load((ROOT / ".github/workflows/demo-stack.yml").read_text(), Loader=yaml.BaseLoader)
+        crons = [entry["cron"] for entry in flow["on"]["schedule"]]
+        self.assertEqual(len(crons), 2)
+        minutes = []
+        for cron in crons:
+            minute, hour, *rest = cron.split()
+            self.assertEqual(rest, ["*", "*", "*"], cron)
+            self.assertNotIn(minute, ("0", "30"), "busy minute")
+            minutes.append(int(hour) * 60 + int(minute))
+        gap = abs(minutes[0] - minutes[1])
+        self.assertGreaterEqual(min(gap, 24 * 60 - gap), 8 * 60)
+
     def test_workflow_follows_only_the_scheduled_demo_run(self):
         path = ROOT / ".github/workflows/demo-nightly-alert.yml"
         flow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)

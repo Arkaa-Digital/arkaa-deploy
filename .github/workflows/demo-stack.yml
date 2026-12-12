@@ -3,7 +3,8 @@ name: Demo stack
 # DEP-014: start the demo profile from the three public repositories, sign in as the demo user,
 # load GET /api/v1/me and sign out. The arkaa-web running-stack browser test (pnpm e2e:stack)
 # runs as well once the checked-out web revision provides it. DEP-015: nightly from the latest main
-# of each repository, plus the demo health check (scripts/demo.sh status).
+# of each repository, plus the demo health check (scripts/demo.sh status). Two daily slots, because
+# scheduled runs have started up to 15 hours late; the nightly alert follows both.
 
 on:
   pull_request:
@@ -11,6 +12,7 @@ on:
     branches: [main]
   schedule:
     - cron: '17 1 * * *'
+    - cron: '47 12 * * *'
   workflow_dispatch:
     inputs:
       platform-ref:
