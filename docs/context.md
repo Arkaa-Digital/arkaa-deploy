@@ -49,7 +49,9 @@ needs only Docker and Git, the `demo-check` container behind `status` and the ni
 the `demo-seed` step that loads `compose/demo/seed.sql` (synthetic tenant, facilities, number series).
 The `Demo nightly alert` workflow (`scripts/nightly-demo-alert.sh`) opens one "Nightly demo run
 failing" issue when the scheduled run fails, comments on it while it keeps failing and closes it on the
-next passing run. The demo check probes each screen API the shell calls; the workflow service has no
+next passing run. The demo check probes each screen API the shell calls (facility selection,
+organisation, settings, global indicators, pipelines) with the demo tenant and Demo Hospital scope
+headers the contract requires; the workflow service has no
 pipeline list, so its probe uploads an empty definition and expects the 422 rejection (nothing is
 stored).
 
