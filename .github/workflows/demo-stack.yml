@@ -67,7 +67,7 @@ jobs:
         working-directory: arkaa-deploy
         run: |
           python3 -m venv "$RUNNER_TEMP/screens"
-          "$RUNNER_TEMP/screens/bin/pip" install --quiet --only-binary=:all: playwright==1.56.0 greenlet==3.2.5
+          "$RUNNER_TEMP/screens/bin/pip" install --quiet --only-binary=:all: playwright==1.65.2
           "$RUNNER_TEMP/screens/bin/python" -m playwright install --with-deps chromium
           "$RUNNER_TEMP/screens/bin/python" tests/login_screens.py "$RUNNER_TEMP/login-screens"
       - name: Keep the sign-in screenshots
