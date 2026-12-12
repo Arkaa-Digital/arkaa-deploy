@@ -31,6 +31,7 @@ class Shell(http.server.BaseHTTPRequestHandler):
     broken = set()
     posts = []
     scopes = []
+    permissions = b'["CFG.SETTINGS.VIEW"]'
 
     def log_message(self, *args):
         pass
@@ -73,6 +74,11 @@ class Shell(http.server.BaseHTTPRequestHandler):
             return self.reply(403)
         if self.path in Shell.broken:
             return self.reply(500)
+        if self.path == "/api/auth/v1/me/permissions":
+            # Mirrors the auth service (CORE-007): the signed selection travels in X-Facility-Token.
+            if self.headers.get("X-Facility-Token") != "f":
+                return self.reply(401)
+            return self.reply(200, Shell.permissions)
         if self.path == "/api/workflow/v1/pipelines":
             return self.reply(405)  # the workflow service has no list endpoint
         return self.reply(200, b"{}")
@@ -99,6 +105,7 @@ class DemoCheckTest(unittest.TestCase):
         Shell.broken = set()
         Shell.posts = []
         Shell.scopes = []
+        Shell.permissions = b'["CFG.SETTINGS.VIEW"]'
         Shell.sign_in_page = BRANDED
 
     def run_check(self):
@@ -151,9 +158,9 @@ class DemoCheckTest(unittest.TestCase):
         # without them a served API answers 400 and the probe would warn for the wrong reason.
         code, lines = self.run_check()
         self.assertEqual(code, 0, lines)
-        paths = {api[2] for api in self.check.SCREEN_APIS}
+        paths = {api[2] for api in self.check.SCREEN_APIS} | {"/api/auth/v1/me/permissions"}
         scoped = [scope for scope in Shell.scopes if scope[0] in paths]
-        self.assertEqual(len(scoped), len(self.check.SCREEN_APIS), Shell.scopes)
+        self.assertEqual(len(scoped), len(self.check.SCREEN_APIS) + 1, Shell.scopes)
         for path, tenant, facility in scoped:
             self.assertEqual(tenant, "00000000-0000-4000-8000-000000000001", path)
             self.assertEqual(facility, "0190a000-0000-7000-8000-000000000001", path)
@@ -163,10 +170,35 @@ class DemoCheckTest(unittest.TestCase):
         self.assertEqual(code, 0, lines)
         self.assertIn("PASS Settings: GET /api/configuration/v1/settings?module=BIL 200", lines)
         self.assertIn("PASS Global indicators: GET /api/configuration/v1/global-indicators?module=APT 200", lines)
-        self.assertIn("PASS Facility selection: POST /api/auth/v1/me/facility 200", lines)
+        self.assertIn(
+            "PASS Facility selection: POST /api/auth/v1/me/facility 200, "
+            "GET /api/auth/v1/me/permissions 200 (1 permission)",
+            lines,
+        )
         self.assertIn(
             ("/api/auth/v1/me/facility", "demo-check", {"facilityId": "0190a000-0000-7000-8000-000000000001"}),
             Shell.posts,
+        )
+
+    def test_facility_selection_warns_when_permissions_are_unavailable(self):
+        # The shell builds its menu from the permissions read with the signed selection, so a
+        # successful selection alone must not pass.
+        Shell.broken = {"/api/auth/v1/me/permissions"}
+        code, lines = self.run_check()
+        self.assertEqual(code, 0, lines)
+        self.assertIn(
+            "WARN Facility selection: AssertionError: GET /api/auth/v1/me/permissions returned 500, expected 200",
+            lines,
+        )
+
+    def test_facility_selection_warns_when_permissions_are_not_a_list_of_codes(self):
+        Shell.permissions = b'{"codes": []}'
+        code, lines = self.run_check()
+        self.assertEqual(code, 0, lines)
+        self.assertIn(
+            "WARN Facility selection: AssertionError: GET /api/auth/v1/me/permissions: "
+            "expected a list of permission codes",
+            lines,
         )
 
     def test_unassigned_facility_selection_warns_without_failing(self):

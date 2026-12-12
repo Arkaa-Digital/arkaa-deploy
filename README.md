@@ -124,7 +124,7 @@ the Keycloak realm above (`tenant-admin`, `doctor`, `front-office`, ...).
 `status` prints one PASS/FAIL line per container, then checks from a container on the demo network:
 the shell and its runtime configuration, an anonymous API call is refused, the sign-in page carries the
 Arkaa title, logo and no server name, sign-in as the demo user
-(code flow with PKCE), `GET /api/v1/me` and the screen APIs (facility selection, organisation,
+(code flow with PKCE), `GET /api/v1/me` and the screen APIs (facility selection and the permissions read with it, organisation,
 settings, global indicators, workflow pipelines, each with the demo tenant and Demo Hospital in
 `X-Tenant-Id` and `X-Facility-Id` as the shell sends them), and sign-out. Screen APIs print WARN
 instead of FAIL while the compact build does not serve them (403 or 404; CORE-021 assembles the
