@@ -5,8 +5,19 @@
 set -euo pipefail
 
 title="Nightly demo run failing"
-open=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
-  --jq ".[] | select(.pull_request == null and .title == \"$title\") | .number" | head -n 1)
+# Read every page of open issues so an alert past the first 100 is still found.
+open=""
+page=1
+while [[ -z "$open" ]]; do
+  result=$(gh api "repos/$REPO/issues?state=open&per_page=100&page=$page" \
+    --jq "\"count \(length)\", (.[] | select(.pull_request == null and .title == \"$title\") | .number)")
+  open=$(grep -v '^count ' <<< "$result" | head -n 1 || true)
+  count=$(sed -n 's/^count //p' <<< "$result")
+  if [[ -z "$count" || "$count" -lt 100 ]]; then
+    break
+  fi
+  page=$((page + 1))
+done
 
 case "$CONCLUSION" in
   success)

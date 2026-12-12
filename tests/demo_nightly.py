@@ -14,13 +14,21 @@ SCRIPT = ROOT / "scripts/nightly-demo-alert.sh"
 FAKE_GH = """#!/bin/bash
 args="$*"
 printf '%s\\n' "${args//$'\\n'/ }" >> "$GH_LOG"
-if [[ "$1 $2" == "api repos/Arkaa-Digital/arkaa-deploy/issues?state=open&per_page=100" ]]; then
-  printf '%s' "$OPEN_ISSUE"
+prefix="api repos/Arkaa-Digital/arkaa-deploy/issues?state=open&per_page=100&page="
+if [[ "$1 $2" == "$prefix"* ]]; then
+  page="${2##*page=}"
+  if (( page < ${OPEN_PAGE:-1} )); then
+    printf 'count 100\n'
+  elif (( page == ${OPEN_PAGE:-1} )) && [[ -n "$OPEN_ISSUE" ]]; then
+    printf 'count 7\n%s\n' "$OPEN_ISSUE"
+  else
+    printf 'count 0\n'
+  fi
 fi
 """
 
 
-def run_alert(conclusion, open_issue=""):
+def run_alert(conclusion, open_issue="", open_page=1):
     with tempfile.TemporaryDirectory() as directory:
         gh = Path(directory) / "gh"
         gh.write_text(FAKE_GH)
@@ -28,7 +36,7 @@ def run_alert(conclusion, open_issue=""):
         log = Path(directory) / "log"
         log.touch()
         env = {**os.environ, "PATH": f'{directory}:{os.environ["PATH"]}', "GH_LOG": str(log),
-               "OPEN_ISSUE": open_issue, "REPO": "Arkaa-Digital/arkaa-deploy", "CONCLUSION": conclusion,
+               "OPEN_ISSUE": open_issue, "OPEN_PAGE": str(open_page), "REPO": "Arkaa-Digital/arkaa-deploy", "CONCLUSION": conclusion,
                "RUN_URL": "https://github.com/Arkaa-Digital/arkaa-deploy/actions/runs/1", "HEAD_SHA": "abc123"}
         subprocess.run(["bash", str(SCRIPT)], check=True, env=env, capture_output=True, text=True)
         return log.read_text().splitlines()
@@ -52,6 +60,14 @@ class NightlyDemoAlertTests(unittest.TestCase):
         self.assertTrue(any("issues/41/comments" in c and "Passing again" in c for c in calls))
         self.assertTrue(any("-X PATCH repos/Arkaa-Digital/arkaa-deploy/issues/41" in c and "state=closed" in c
                             for c in calls))
+
+    def test_alert_on_a_later_page_is_found(self):
+        calls = run_alert("failure", open_issue="141", open_page=3)
+        self.assertTrue(any("issues/141/comments" in c for c in calls))
+        self.assertFalse(any("-X POST repos/Arkaa-Digital/arkaa-deploy/issues " in c + " " for c in calls))
+        self.assertTrue(any("page=3" in c for c in calls))
+        calls = run_alert("success", open_issue="141", open_page=3)
+        self.assertTrue(any("-X PATCH repos/Arkaa-Digital/arkaa-deploy/issues/141" in c for c in calls))
 
     def test_passing_run_without_an_issue_changes_nothing(self):
         calls = run_alert("success")
