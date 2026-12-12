@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 class Shell(http.server.BaseHTTPRequestHandler):
     forbidden = set()
     broken = set()
+    posts = []
 
     def log_message(self, *args):
         pass
@@ -26,6 +27,19 @@ class Shell(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_POST(self):
+        # Mirrors the workflow service (CORE-016): an empty definition upload is rejected with 422
+        # before anything is stored; a key is required.
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"null")
+        Shell.posts.append((self.path, self.headers.get("Idempotency-Key"), body))
+        if not self.headers.get("Authorization"):
+            return self.reply(401)
+        if self.path in Shell.forbidden:
+            return self.reply(403)
+        if self.path == "/api/workflow/v1/pipelines" and self.headers.get("Idempotency-Key") and body == {}:
+            return self.reply(422, b'{"code":"HUB-PIPELINE-INVALID"}')
+        return self.reply(404)
 
     def do_GET(self):
         if self.path == "/":
@@ -38,6 +52,8 @@ class Shell(http.server.BaseHTTPRequestHandler):
             return self.reply(403)
         if self.path in Shell.broken:
             return self.reply(500)
+        if self.path == "/api/workflow/v1/pipelines":
+            return self.reply(405)  # the workflow service has no list endpoint
         return self.reply(200, b"{}")
 
 
@@ -59,6 +75,7 @@ class DemoCheckTest(unittest.TestCase):
     def setUp(self):
         Shell.forbidden = set()
         Shell.broken = set()
+        Shell.posts = []
 
     def run_check(self):
         out = io.StringIO()
@@ -71,7 +88,7 @@ class DemoCheckTest(unittest.TestCase):
         code, lines = self.run_check()
         self.assertEqual(code, 0, lines)
         names = ["Web shell", "Runtime configuration", "API refuses anonymous calls", "Sign-in as tenant-admin",
-                 *[name for name, _, _ in self.check.SCREEN_APIS], "Sign-out"]
+                 *[api[0] for api in self.check.SCREEN_APIS], "Sign-out"]
         self.assertEqual([line.split(":")[0][5:] for line in lines[:-1]], names)
         self.assertTrue(all(line.startswith("PASS ") for line in lines[:-1]), lines)
         self.assertEqual(lines[-1], "demo check passed")
@@ -97,6 +114,22 @@ class DemoCheckTest(unittest.TestCase):
             lines,
         )
         self.assertFalse(any("CORE-021" in line for line in lines), lines)
+
+    def test_workflow_probe_uploads_an_empty_definition_and_expects_rejection(self):
+        code, lines = self.run_check()
+        self.assertEqual(code, 0, lines)
+        self.assertIn("PASS Workflow pipelines: POST /api/workflow/v1/pipelines 422", lines)
+        self.assertEqual(Shell.posts, [("/api/workflow/v1/pipelines", "demo-check", {})])
+
+    def test_workflow_probe_warns_when_the_service_is_not_served(self):
+        Shell.forbidden = {"/api/workflow/v1/pipelines"}
+        code, lines = self.run_check()
+        self.assertEqual(code, 0, lines)
+        self.assertIn(
+            "WARN Workflow pipelines: POST /api/workflow/v1/pipelines returned 403; "
+            "not served by the compact build yet (CORE-021), the screen shows sample data",
+            lines,
+        )
 
 
 if __name__ == "__main__":

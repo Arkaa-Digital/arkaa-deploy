@@ -17,19 +17,30 @@ import demo_signin  # noqa: E402  (reads ARKAA_WEB at import)
 
 WEB = demo_signin.WEB
 
-# Screen APIs the demo shows. required=False while the compact build does not serve them yet
-# (CORE-021 assembles the services into compact); until then those screens use sample data.
+# Screen APIs the demo shows: (name, method, path, body, expected status, required).
+# required=False while the compact build does not serve them yet (CORE-021 assembles the services
+# into compact); until then those screens use sample data. The workflow service has no list
+# endpoint, so its probe uploads an empty definition, which is rejected (422) before anything is
+# stored.
 SCREEN_APIS = [
-    ("Session", "/api/v1/me", True),
-    ("Organisation profile", "/api/organisation/v1/profile", False),
-    ("Facilities", "/api/organisation/v1/facilities", False),
-    ("Workflow pipelines", "/api/workflow/v1/pipelines", False),
+    ("Session", "GET", "/api/v1/me", None, 200, True),
+    ("Organisation profile", "GET", "/api/organisation/v1/profile", None, 200, False),
+    ("Facilities", "GET", "/api/organisation/v1/facilities", None, 200, False),
+    ("Workflow pipelines", "POST", "/api/workflow/v1/pipelines", {}, 422, False),
 ]
 
 
 def get(path, token=None):
+    return call("GET", path, token)
+
+
+def call(method, path, token=None, body=None):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    request = urllib.request.Request(f"{WEB}{path}", headers=headers)
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        headers.update({"Content-Type": "application/json", "Idempotency-Key": "demo-check"})
+    request = urllib.request.Request(f"{WEB}{path}", data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             return response.status, response.read()
@@ -66,8 +77,8 @@ class Pending(Exception):
     """A screen API the compact build does not serve yet; reported as WARN without a stack name."""
 
 
-def expect(status, wanted, path):
-    assert status == wanted, f"GET {path} returned {status}, expected {wanted}"
+def expect(status, wanted, path, method="GET"):
+    assert status == wanted, f"{method} {path} returned {status}, expected {wanted}"
 
 
 def main():
@@ -96,13 +107,13 @@ def main():
     report.check("API refuses anonymous calls", anonymous)
     tokens = report.check(f"Sign-in as {demo_signin.USER}", demo_signin.sign_in)
     if tokens:
-        for name, path, required in SCREEN_APIS:
-            def screen(path=path, required=required):
-                status, _ = get(path, tokens["access_token"])
+        for name, method, path, body, wanted, required in SCREEN_APIS:
+            def screen(method=method, path=path, body=body, wanted=wanted, required=required):
+                status, _ = call(method, path, tokens["access_token"], body)
                 if not required and status in NOT_SERVED:
-                    raise Pending(f"GET {path} returned {status}; {PENDING}")
-                expect(status, 200, path)
-                return f"GET {path} 200"
+                    raise Pending(f"{method} {path} returned {status}; {PENDING}")
+                expect(status, wanted, path, method)
+                return f"{method} {path} {wanted}"
             report.check(name, screen, required)
         report.check("Sign-out", lambda: demo_signin.sign_out(tokens) or "refresh token refused afterwards")
 
