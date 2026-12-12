@@ -26,6 +26,8 @@ jobs:
           "$RUNNER_TEMP/workflow-tests/bin/python" tests/demo_nightly.py
       - name: Check the development realm
         run: python3 tests/realm.py
+      - name: Check the sign-in theme and the realm security defaults
+        run: python3 tests/login_theme.py
       - name: Check the demo pre-flight (bash and PowerShell)
         run: python3 tests/demo_preflight_test.py
 

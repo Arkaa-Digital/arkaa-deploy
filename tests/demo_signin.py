@@ -59,11 +59,8 @@ def post(url, fields, follow=True, headers=None):
         return error
 
 
-def sign_in():
-    verifier = secrets.token_urlsafe(48)
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    state = secrets.token_urlsafe(16)
-    query = urllib.parse.urlencode({
+def authorize_url(state, challenge):
+    return f"{ISSUER}/protocol/openid-connect/auth?" + urllib.parse.urlencode({
         "client_id": CLIENT,
         "redirect_uri": REDIRECT,
         "response_type": "code",
@@ -73,7 +70,20 @@ def sign_in():
         "code_challenge": challenge,
         "code_challenge_method": "S256",
     })
-    page = opener(True).open(f"{ISSUER}/protocol/openid-connect/auth?{query}", timeout=30).read().decode()
+
+
+def sign_in_page():
+    """The sign-in page the shell redirects to, as HTML (no sign-in)."""
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    return opener(True).open(authorize_url(secrets.token_urlsafe(16), challenge), timeout=30).read().decode()
+
+
+def sign_in():
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    state = secrets.token_urlsafe(16)
+    page = opener(True).open(authorize_url(state, challenge), timeout=30).read().decode()
     match = re.search(r'<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"', page) or re.search(
         r'<form[^>]*action="([^"]+)"[^>]*id="kc-form-login"', page)
     assert match, "Keycloak sign-in form not found"
