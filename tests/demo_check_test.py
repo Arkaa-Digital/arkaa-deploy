@@ -30,6 +30,7 @@ class Shell(http.server.BaseHTTPRequestHandler):
     forbidden = set()
     broken = set()
     posts = []
+    scopes = []
 
     def log_message(self, *args):
         pass
@@ -41,6 +42,9 @@ class Shell(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def record_scope(self):
+        Shell.scopes.append((self.path, self.headers.get("X-Tenant-Id"), self.headers.get("X-Facility-Id")))
+
     def do_POST(self):
         # Mirrors the workflow service (CORE-016): an empty definition upload is rejected with 422
         # before anything is stored; a key is required.
@@ -48,8 +52,11 @@ class Shell(http.server.BaseHTTPRequestHandler):
         Shell.posts.append((self.path, self.headers.get("Idempotency-Key"), body))
         if not self.headers.get("Authorization"):
             return self.reply(401)
+        self.record_scope()
         if self.path in Shell.forbidden:
             return self.reply(403)
+        if self.path == "/api/auth/v1/me/facility" and isinstance(body, dict) and body.get("facilityId"):
+            return self.reply(200, b'{"facilityToken":"f"}')
         if self.path == "/api/workflow/v1/pipelines" and self.headers.get("Idempotency-Key") and body == {}:
             return self.reply(422, b'{"code":"HUB-PIPELINE-INVALID"}')
         return self.reply(404)
@@ -61,6 +68,7 @@ class Shell(http.server.BaseHTTPRequestHandler):
             return self.reply(200, json.dumps({"authority": "http://localhost:8080/realms/arkaa-dev"}).encode())
         if not self.headers.get("Authorization"):
             return self.reply(401)
+        self.record_scope()
         if self.path in Shell.forbidden:
             return self.reply(403)
         if self.path in Shell.broken:
@@ -90,6 +98,7 @@ class DemoCheckTest(unittest.TestCase):
         Shell.forbidden = set()
         Shell.broken = set()
         Shell.posts = []
+        Shell.scopes = []
         Shell.sign_in_page = BRANDED
 
     def run_check(self):
@@ -135,7 +144,37 @@ class DemoCheckTest(unittest.TestCase):
         code, lines = self.run_check()
         self.assertEqual(code, 0, lines)
         self.assertIn("PASS Workflow pipelines: POST /api/workflow/v1/pipelines 422", lines)
-        self.assertEqual(Shell.posts, [("/api/workflow/v1/pipelines", "demo-check", {})])
+        self.assertIn(("/api/workflow/v1/pipelines", "demo-check", {}), Shell.posts)
+
+    def test_screen_apis_send_the_demo_tenant_and_facility_like_the_shell(self):
+        # The platform contract requires X-Tenant-Id and X-Facility-Id on every screen API;
+        # without them a served API answers 400 and the probe would warn for the wrong reason.
+        code, lines = self.run_check()
+        self.assertEqual(code, 0, lines)
+        paths = {api[2] for api in self.check.SCREEN_APIS}
+        scoped = [scope for scope in Shell.scopes if scope[0] in paths]
+        self.assertEqual(len(scoped), len(self.check.SCREEN_APIS), Shell.scopes)
+        for path, tenant, facility in scoped:
+            self.assertEqual(tenant, "00000000-0000-4000-8000-000000000001", path)
+            self.assertEqual(facility, "0190a000-0000-7000-8000-000000000001", path)
+
+    def test_settings_indicators_and_facility_selection_are_probed(self):
+        code, lines = self.run_check()
+        self.assertEqual(code, 0, lines)
+        self.assertIn("PASS Settings: GET /api/configuration/v1/settings?module=BIL 200", lines)
+        self.assertIn("PASS Global indicators: GET /api/configuration/v1/global-indicators?module=APT 200", lines)
+        self.assertIn("PASS Facility selection: POST /api/auth/v1/me/facility 200", lines)
+        self.assertIn(
+            ("/api/auth/v1/me/facility", "demo-check", {"facilityId": "0190a000-0000-7000-8000-000000000001"}),
+            Shell.posts,
+        )
+
+    def test_unassigned_facility_selection_warns_without_failing(self):
+        Shell.forbidden = {"/api/auth/v1/me/facility"}
+        code, lines = self.run_check()
+        self.assertEqual(code, 0, lines)
+        self.assertTrue(any(line.startswith("WARN Facility selection: POST /api/auth/v1/me/facility returned 403")
+                            for line in lines), lines)
 
     def test_workflow_probe_warns_when_the_service_is_not_served(self):
         Shell.forbidden = {"/api/workflow/v1/pipelines"}

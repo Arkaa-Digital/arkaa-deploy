@@ -18,15 +18,25 @@ import login_branding  # noqa: E402
 
 WEB = demo_signin.WEB
 
+# Demo seed scope (compose/demo/seed.sql, realm tenant_id attribute): the platform contract requires
+# X-Tenant-Id and X-Facility-Id on every screen API, as the shell sends them, so the probes send the
+# demo tenant and Demo Hospital. Without them a served API answers 400 instead of its real status.
+DEMO_TENANT = "00000000-0000-4000-8000-000000000001"
+DEMO_FACILITY = "0190a000-0000-7000-8000-000000000001"
+SCOPE = {"X-Tenant-Id": DEMO_TENANT, "X-Facility-Id": DEMO_FACILITY}
+
 # Screen APIs the demo shows: (name, method, path, body, expected status, required).
 # required=False while the compact build does not serve them yet (CORE-021 assembles the services
 # into compact); until then those screens use sample data. The workflow service has no list
 # endpoint, so its probe uploads an empty definition, which is rejected (422) before anything is
-# stored.
+# stored. Facility selection only signs a short-lived claim for this session; nothing is stored.
 SCREEN_APIS = [
     ("Session", "GET", "/api/v1/me", None, 200, True),
+    ("Facility selection", "POST", "/api/auth/v1/me/facility", {"facilityId": DEMO_FACILITY}, 200, False),
     ("Organisation profile", "GET", "/api/organisation/v1/profile", None, 200, False),
     ("Facilities", "GET", "/api/organisation/v1/facilities", None, 200, False),
+    ("Settings", "GET", "/api/configuration/v1/settings?module=BIL", None, 200, False),
+    ("Global indicators", "GET", "/api/configuration/v1/global-indicators?module=APT", None, 200, False),
     ("Workflow pipelines", "POST", "/api/workflow/v1/pipelines", {}, 422, False),
 ]
 
@@ -35,8 +45,9 @@ def get(path, token=None):
     return call("GET", path, token)
 
 
-def call(method, path, token=None, body=None):
+def call(method, path, token=None, body=None, scope=None):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
+    headers.update(scope or {})
     data = None
     if body is not None:
         data = json.dumps(body).encode()
@@ -119,7 +130,7 @@ def main():
     if tokens:
         for name, method, path, body, wanted, required in SCREEN_APIS:
             def screen(method=method, path=path, body=body, wanted=wanted, required=required):
-                status, _ = call(method, path, tokens["access_token"], body)
+                status, _ = call(method, path, tokens["access_token"], body, SCOPE)
                 if not required and status in NOT_SERVED:
                     raise Pending(f"{method} {path} returned {status}; {PENDING}")
                 expect(status, wanted, path, method)
