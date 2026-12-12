@@ -14,6 +14,7 @@ import urllib.request
 
 os.environ.setdefault("ARKAA_WEB", "http://web:8080")
 import demo_signin  # noqa: E402  (reads ARKAA_WEB at import)
+import login_branding  # noqa: E402
 
 WEB = demo_signin.WEB
 
@@ -102,9 +103,18 @@ def main():
         expect(status, 401, "/api/v1/me without a token")
         return "anonymous call refused"
 
+    def sign_in_page():
+        page = demo_signin.sign_in_page()
+        errors = login_branding.branding_errors(page)
+        if errors and login_branding.page_title(page) not in (None, login_branding.TITLE):
+            errors.append(login_branding.RESET_HINT)
+        assert not errors, "; ".join(errors)
+        return f"title {login_branding.TITLE!r}, Arkaa logo, no server name"
+
     report.check("Web shell", shell)
     report.check("Runtime configuration", config)
     report.check("API refuses anonymous calls", anonymous)
+    report.check("Sign-in page branded", sign_in_page)
     tokens = report.check(f"Sign-in as {demo_signin.USER}", demo_signin.sign_in)
     if tokens:
         for name, method, path, body, wanted, required in SCREEN_APIS:

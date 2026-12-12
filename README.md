@@ -30,9 +30,31 @@ using it from a local application.
 Keycloak imports `arkaa-dev` on first startup. Its `test-tenant` group supplies
 tenant ID `00000000-0000-4000-8000-000000000001`. Each seeded username matches
 its realm role, for example `doctor`, `tenant-admin`, or `patient`. All seeded users
-have the dummy password `dev-only-password`. The public `arkaa-dev` client accepts
+have the dummy password `dev-only-password` (imported as a stored hash, so it predates the password
+rules below). The public `arkaa-dev` client accepts
 password grants for local token tests. The admin console uses the separate
 `KC_BOOTSTRAP_ADMIN_*` account defined in `.env`.
+
+### Sign-in pages and security defaults (DEP-016)
+
+Every sign-in page is Arkaa-branded: `compose/keycloak/themes/arkaa` holds the login pages (sign in,
+forgot password, reset and update password, one-time code, locked account, error, sign-out) and the
+e-mail frame. Compose mounts it read-only and the realm selects it (`loginTheme`, `emailTheme`). The
+browser tab always reads "Arkaa"; colours are the approved WEB-024 tokens and Inter is bundled.
+
+Realm defaults, adjustable later from Settings:
+
+| Setting | Default |
+|---|---|
+| Password | at least 10 characters, letters and digits, not the username |
+| Lockout | 15 minutes after 5 failed attempts, page says so |
+| Reset link | valid 30 minutes |
+| Session idle timeout | 30 minutes (same as the shell) |
+| Remember me | off |
+
+Password reset e-mails go to Mailpit (http://localhost:8025). Keycloak imports the realm only on first
+start, so a demo started before DEP-016 keeps the old pages: run `reset` once, then `up`
+(`status` says so when it finds the old sign-in page).
 
 Audit records live in monthly partitions that the runtime role cannot create.
 After the platform has migrated `auditservice`, run `make audit-partitions` to
@@ -100,7 +122,8 @@ platform build ships it, keeps existing rows, and runs again after `reset`. User
 the Keycloak realm above (`tenant-admin`, `doctor`, `front-office`, ...).
 
 `status` prints one PASS/FAIL line per container, then checks from a container on the demo network:
-the shell and its runtime configuration, an anonymous API call is refused, sign-in as the demo user
+the shell and its runtime configuration, an anonymous API call is refused, the sign-in page carries the
+Arkaa title, logo and no server name, sign-in as the demo user
 (code flow with PKCE), `GET /api/v1/me` and the screen APIs, and sign-out. Screen APIs print WARN
 instead of FAIL while the compact build does not serve them (403 or 404; CORE-021 assembles the
 organisation, configuration and workflow services into compact); until then those screens show

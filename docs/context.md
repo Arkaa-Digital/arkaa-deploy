@@ -54,4 +54,11 @@ runs have started up to 15 hours late. The demo check probes each screen API the
 pipeline list, so its probe uploads an empty definition and expects the 422 rejection (nothing is
 stored).
 
+DEP-016 adds the Arkaa sign-in theme (`compose/keycloak/themes/arkaa`, login pages and e-mails) and the
+realm security defaults (password rules, 15-minute lockout after 5 failures, 30-minute reset link and
+idle timeout, no remember me, reset e-mails to Mailpit); see ADR-029 in arkaa-docs. `demo status` checks
+the sign-in page title; the Demo stack workflow also runs `tests/login_flows.py` (lockout, reset e-mail,
+update-password page) and keeps screenshots at 360, 768 and 1440 px. No chart deploys the login server
+yet: the chart work (DEP-003) mounts the same theme folder.
+
 Next work is tracked in issues labelled `status:ready`.
