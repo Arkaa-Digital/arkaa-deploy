@@ -77,8 +77,14 @@ def form_action(page, form_id):
 
 
 def submit(page, form_id, fields):
+    """Posts a form like a browser: follows redirects inside the login server, stops at the shell."""
     response = demo_signin.post(form_action(page, form_id), fields, follow=False)
-    return response.status, response.headers.get("Location", ""), response.read().decode(errors="replace")
+    status, location = response.status, response.headers.get("Location", "")
+    body = response.read().decode(errors="replace")
+    while location and not location.startswith(demo_signin.REDIRECT):
+        status, body = fetch(urllib.parse.urljoin(BASE, location))
+        location = ""
+    return status, location, body
 
 
 def assert_branded(page, what):
@@ -108,7 +114,8 @@ def main():
         def sign_in_page():
             page = demo_signin.sign_in_page()
             assert_branded(page, "sign-in page")
-            assert re.search(r"<h1[^>]*>\s*Sign in\s*</h1>", page), "heading 'Sign in' missing"
+            heading = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+            assert heading and text(heading.group(1)) == "Sign in", "heading 'Sign in' missing"
             assert 'name="rememberMe"' not in page, "remember me is offered"
             return "title 'Arkaa', logo, no server name, no remember me"
 
@@ -141,8 +148,6 @@ def main():
             assert status == 200, f"forgot-password page returned {status}"
             assert_branded(page, "forgot-password page")
             status, location, page = submit(page, "kc-reset-password-form", {"username": name})
-            if location:
-                status, page = fetch(urllib.parse.urljoin(BASE, location))
             assert "e-mail with a link" in text(page), "no confirmation that the e-mail was sent"
             message = mail_to(f"{name}@example.test")
             assert message["Subject"] == "Reset your Arkaa password", f"subject {message['Subject']!r}"
@@ -161,7 +166,8 @@ def main():
             name, _ = user("temporary", "Temporary-2026", temporary=True)
             page = demo_signin.sign_in_page()
             status, location, page = submit(page, "kc-form-login", {"username": name, "password": "Temporary-2026"})
-            assert not location and "kc-passwd-update-form" in page, "update-password page not shown"
+            assert not location and "kc-passwd-update-form" in page, (
+                f"update-password page not shown (status {status}, title {login_branding.page_title(page)!r})")
             assert_branded(page, "update-password page")
             status, location, page = submit(page, "kc-passwd-update-form", {
                 "password-new": "short1", "password-confirm": "short1"})
