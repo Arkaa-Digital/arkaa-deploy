@@ -50,7 +50,9 @@ the `demo-seed` step that loads `compose/demo/seed.sql` (synthetic tenant, facil
 The `Demo nightly alert` workflow (`scripts/nightly-demo-alert.sh`) opens one "Nightly demo run
 failing" issue when the scheduled run fails, comments on it while it keeps failing and closes it on the
 next passing run. The scheduled run has two daily slots (01:17 and 12:47 UTC) because scheduled
-runs have started up to 15 hours late. The demo check probes each screen API the shell calls; the workflow service has no
+runs have started up to 15 hours late. The demo check probes facility selection and permissions,
+organisation, settings, global indicators and pipelines with the demo tenant and Demo Hospital scope
+headers the contract requires. The workflow service has no
 pipeline list, so its probe uploads an empty definition and expects the 422 rejection (nothing is
 stored).
 

@@ -18,15 +18,27 @@ import login_branding  # noqa: E402
 
 WEB = demo_signin.WEB
 
+# Demo seed scope (compose/demo/seed.sql, realm tenant_id attribute): the platform contract requires
+# X-Tenant-Id and X-Facility-Id on every screen API, as the shell sends them, so the probes send the
+# demo tenant and Demo Hospital. Without them a served API answers 400 instead of its real status.
+DEMO_TENANT = "00000000-0000-4000-8000-000000000001"
+DEMO_FACILITY = "0190a000-0000-7000-8000-000000000001"
+SCOPE = {"X-Tenant-Id": DEMO_TENANT, "X-Facility-Id": DEMO_FACILITY}
+
 # Screen APIs the demo shows: (name, method, path, body, expected status, required).
 # required=False while the compact build does not serve them yet (CORE-021 assembles the services
 # into compact); until then those screens use sample data. The workflow service has no list
 # endpoint, so its probe uploads an empty definition, which is rejected (422) before anything is
-# stored.
+# stored. Facility selection only signs a short-lived claim for this session; nothing is stored. Its
+# probe then reads the effective permissions with that signed selection, as the shell does to build
+# its menu (FOLLOW_UPS).
 SCREEN_APIS = [
     ("Session", "GET", "/api/v1/me", None, 200, True),
+    ("Facility selection", "POST", "/api/auth/v1/me/facility", {"facilityId": DEMO_FACILITY}, 200, False),
     ("Organisation profile", "GET", "/api/organisation/v1/profile", None, 200, False),
     ("Facilities", "GET", "/api/organisation/v1/facilities", None, 200, False),
+    ("Settings", "GET", "/api/configuration/v1/settings?module=BIL", None, 200, False),
+    ("Global indicators", "GET", "/api/configuration/v1/global-indicators?module=APT", None, 200, False),
     ("Workflow pipelines", "POST", "/api/workflow/v1/pipelines", {}, 422, False),
 ]
 
@@ -35,8 +47,9 @@ def get(path, token=None):
     return call("GET", path, token)
 
 
-def call(method, path, token=None, body=None):
+def call(method, path, token=None, body=None, scope=None):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
+    headers.update(scope or {})
     data = None
     if body is not None:
         data = json.dumps(body).encode()
@@ -47,6 +60,25 @@ def call(method, path, token=None, body=None):
             return response.status, response.read()
     except urllib.error.HTTPError as error:
         return error.code, b""
+
+
+def facility_permissions(token, selection):
+    """Shell sign-in step 3, second call: permissions for the signed facility selection."""
+    path = "/api/auth/v1/me/permissions"
+    facility_token = json.loads(selection or b"null")
+    facility_token = facility_token.get("facilityToken") if isinstance(facility_token, dict) else None
+    assert isinstance(facility_token, str) and facility_token, "facility selection: facilityToken missing"
+    status, body = call("GET", path, token, scope={**SCOPE, "X-Facility-Token": facility_token})
+    expect(status, 200, path)
+    codes = json.loads(body or b"null")
+    assert isinstance(codes, list) and all(isinstance(code, str) for code in codes), (
+        f"GET {path}: expected a list of permission codes"
+    )
+    return f"GET {path} 200 ({len(codes)} permission{'' if len(codes) == 1 else 's'})"
+
+
+# Screen APIs whose response feeds a second call the shell makes; the probe makes it too.
+FOLLOW_UPS = {"/api/auth/v1/me/facility": facility_permissions}
 
 
 class Report:
@@ -119,11 +151,13 @@ def main():
     if tokens:
         for name, method, path, body, wanted, required in SCREEN_APIS:
             def screen(method=method, path=path, body=body, wanted=wanted, required=required):
-                status, _ = call(method, path, tokens["access_token"], body)
+                status, reply = call(method, path, tokens["access_token"], body, SCOPE)
                 if not required and status in NOT_SERVED:
                     raise Pending(f"{method} {path} returned {status}; {PENDING}")
                 expect(status, wanted, path, method)
-                return f"{method} {path} {wanted}"
+                follow_up = FOLLOW_UPS.get(path)
+                then = f", {follow_up(tokens['access_token'], reply)}" if follow_up else ""
+                return f"{method} {path} {wanted}{then}"
             report.check(name, screen, required)
         report.check("Sign-out", lambda: demo_signin.sign_out(tokens) or "refresh token refused afterwards")
 
