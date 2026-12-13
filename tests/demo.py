@@ -64,9 +64,12 @@ class DemoProfileTest(unittest.TestCase):
     def test_make_targets(self):
         for target in ("demo:", "demo-down:", "demo-reset:"):
             self.assertIn(f"\n{target}", MAKEFILE)
-        self.assertIn("--profile demo", MAKEFILE)
-        self.assertIn("http://localhost:4200", MAKEFILE)
-        self.assertIn("tenant-admin", MAKEFILE)
+        # make demo runs the same steps as scripts/demo.sh up (pre-flight, build retry, seed data).
+        self.assertIn("\tbash scripts/demo.sh up\n", MAKEFILE)
+        script = (ROOT / "scripts/demo.sh").read_text()
+        self.assertIn("--profile demo", script)
+        self.assertIn("http://localhost:${port:-4200}", script)
+        self.assertIn("tenant-admin", script)
 
 
     def test_ci_starts_the_demo_and_signs_in(self):
@@ -119,7 +122,7 @@ class DemoProfileTest(unittest.TestCase):
         self.assertEqual(sql.count("INSERT INTO"), sql.count("ON CONFLICT DO NOTHING"))
         self.assertEqual(sql.count("INSERT INTO"), sql.count("to_regclass("))
         self.assertIn(DEMO_USER, sql)
-        for script in ((ROOT / "scripts/demo.sh").read_text(), (ROOT / "scripts/demo.ps1").read_text(), MAKEFILE):
+        for script in ((ROOT / "scripts/demo.sh").read_text(), (ROOT / "scripts/demo.ps1").read_text()):
             self.assertIn("demo-seed", script)
             self.assertLess(script.index("--wait-timeout"), script.index("demo-seed"))
 
