@@ -32,6 +32,10 @@ case "$1" in
 esac
 case "$*" in
   *" config"|*" config "*) exec "$STUB_REAL_DOCKER" "$@" ;;
+  *" build"|*" build "*)
+    builds=$(($(cat "$STUB_LOG.builds" 2>/dev/null || echo 0) + 1))
+    echo "$builds" > "$STUB_LOG.builds"
+    [ "$builds" -gt "${STUB_BUILD_FAILS:-0}" ] || exit 1 ;;
   *" ps -q"*) [ -n "$STUB_RUNNING" ] && echo 0123456789ab ;;
 esac
 exit 0
@@ -48,7 +52,7 @@ class Preflight:
     def __init__(self, runner):
         self.runner = runner
 
-    def run(self, info_exit=0, running=False, busy=None, env_file_line=None):
+    def run(self, info_exit=0, running=False, busy=None, env_file_line=None, build_fails=0):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             (tmp / "scripts").mkdir()
@@ -65,7 +69,8 @@ class Preflight:
             log.touch()
             env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                        STUB_LOG=str(log), STUB_INFO_EXIT=str(info_exit), STUB_REAL_DOCKER=REAL_DOCKER,
-                       STUB_RUNNING="1" if running else "")
+                       STUB_RUNNING="1" if running else "", STUB_BUILD_FAILS=str(build_fails),
+                       DEMO_BUILD_RETRY_DELAY="0")
             for var in PORT_VARS:
                 env[var] = str(free_port())
             listener = None
@@ -120,6 +125,33 @@ class DemoShPreflightTest(unittest.TestCase):
         result, log, _ = self.preflight.run()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.started(log))
+
+    def builds(self, log):
+        return [line for line in log.splitlines() if line.endswith(" build")]
+
+    def test_up_builds_the_images_before_it_starts_the_demo(self):
+        result, log, _ = self.preflight.run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.builds(log)), 1)
+        lines = log.splitlines()
+        build = next(i for i, line in enumerate(lines) if line.endswith(" build"))
+        start = next(i for i, line in enumerate(lines) if " up -d " in line)
+        self.assertLess(build, start)
+
+    def test_up_tries_the_build_again_when_a_download_site_refuses(self):
+        result, log, _ = self.preflight.run(build_fails=2)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.builds(log)), 3)
+        self.assertIn("attempt 1 of 3", result.stderr)
+        self.assertIn("attempt 2 of 3", result.stderr)
+        self.assertTrue(self.started(log))
+
+    def test_up_stops_with_a_clear_message_after_three_failed_builds(self):
+        result, log, _ = self.preflight.run(build_fails=5)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(len(self.builds(log)), 3)
+        self.assertIn("did not build after 3 attempts", result.stderr)
+        self.assertFalse(self.started(log))
 
     def test_up_again_on_a_running_demo_skips_the_port_check(self):
         result, log, _ = self.preflight.run(running=True, busy="POSTGRES_PORT")
