@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local demo with only Docker and Git (DEP-015). Same steps as the make targets.
-#   scripts/demo.sh up       check Docker and the ports, build and start the demo, wait until healthy
+#   scripts/demo.sh up       check Docker and the ports, build (up to 3 tries) and start the demo, wait until healthy
 #   scripts/demo.sh down     stop the demo, keep its data
 #   scripts/demo.sh reset    stop the demo and delete its data (next "up" starts fresh)
 #   scripts/demo.sh status   one PASS/FAIL line per container and per check (sign-in, APIs)
@@ -73,10 +73,27 @@ preflight() {
   return "$failed"
 }
 
+# Builds the demo images. Download sites (Maven Central, npm) sometimes refuse a burst of requests
+# with "429 Too Many Requests", so the build is tried up to three times before "up" gives up.
+# Docker keeps the finished build steps, so a second attempt continues where the first stopped.
+build_images() {
+  local attempt=1 attempts=${DEMO_BUILD_ATTEMPTS:-3} delay=${DEMO_BUILD_RETRY_DELAY:-60}
+  until "${compose[@]}" --profile demo build; do
+    if [ "$attempt" -ge "$attempts" ]; then
+      echo "The demo images did not build after $attempts attempts. Check the internet connection, wait a few minutes, then run this again." >&2
+      return 1
+    fi
+    echo "The image build failed (attempt $attempt of $attempts). A download site may be limiting requests; trying again in $delay seconds." >&2
+    sleep "$delay"
+    attempt=$((attempt + 1))
+  done
+}
+
 case "${1:-}" in
   up)
     preflight || exit 1
-    "${compose[@]}" --profile demo up -d --build --wait --wait-timeout 600
+    build_images || exit 1
+    "${compose[@]}" --profile demo up -d --wait --wait-timeout 600
     "${compose[@]}" --profile seed run --rm --no-deps demo-seed
     port=${WEB_PORT:-$(sed -n 's/^WEB_PORT=\([0-9][0-9]*\).*/\1/p' .env | head -n 1)}
     echo "Arkaa demo: http://localhost:${port:-4200}  (user tenant-admin, password dev-only-password; synthetic data)"

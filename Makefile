@@ -13,10 +13,9 @@ reset: .env
 
 # Local demo (DEP-014): needs arkaa-platform and arkaa-web checked out next to arkaa-deploy
 # (or PLATFORM_SRC / WEB_SRC in .env pointing at them).
+# Same steps as scripts/demo.sh up: pre-flight checks, image build (up to 3 tries), start, seed data.
 demo: .env
-	$(COMPOSE) --profile demo up -d --build --wait --wait-timeout 600
-	$(COMPOSE) --profile seed run --rm --no-deps demo-seed
-	@echo "Arkaa demo: http://localhost:4200  (user tenant-admin, password dev-only-password; synthetic data)"
+	bash scripts/demo.sh up
 
 demo-down: .env
 	$(COMPOSE) --profile demo --profile distributed down --remove-orphans
