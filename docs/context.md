@@ -54,7 +54,9 @@ runs have started up to 15 hours late. The demo check probes facility selection 
 organisation, settings, global indicators and pipelines with the demo tenant and Demo Hospital scope
 headers the contract requires. The workflow service has no
 pipeline list, so its probe uploads an empty definition and expects the 422 rejection (nothing is
-stored).
+stored). `up` (and `make demo`, which calls it) builds the images before it
+starts them and tries the build up to three times, a minute apart, because download sites such as
+Maven Central sometimes answer `429 Too Many Requests` on a first build.
 
 DEP-016 adds the Arkaa sign-in theme (`compose/keycloak/themes/arkaa`, login pages and e-mails) and the
 realm security defaults (password rules, 15-minute lockout after 5 failures, 30-minute reset link and
