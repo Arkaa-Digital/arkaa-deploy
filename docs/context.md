@@ -29,8 +29,8 @@ platform resource server reads are not seeded yet.
 DEP-009 adds the customer manifest schema, a synthetic `customers/demo.yaml`,
 and a checker run on every pull request; see [manifests](manifests.md).
 DEP-010 adds `charts/arkaa-runtime` (Deployment, Service, ServiceAccount, module
-ConfigMap; non-root, read-only root filesystem, resource limits, actuator health
-probes) and `scripts/render_customer.py`, which validates a manifest and writes one
+ConfigMap; non-root, read-only root filesystem, resource limits, TCP liveness and
+readiness probes on the HTTP port) and `scripts/render_customer.py`, which validates a manifest and writes one
 values file per runtime. Database and identity settings come only from existing
 Secrets referenced by name. CI lints and templates the chart for `customers/demo.yaml`.
 DEP-011 adds the Argo CD app-of-apps: `render_customer.py` also writes a root

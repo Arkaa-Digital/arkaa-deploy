@@ -99,6 +99,10 @@ class ChartSource(unittest.TestCase):
                 container = deployment["spec"]["template"]["spec"]["containers"][0]
                 self.assertEqual(container["image"], values["image"])
                 self.assertTrue(container["securityContext"]["readOnlyRootFilesystem"])
+                # The platform answers 401 on every path without a token, so an HTTP probe
+                # would restart a healthy pod (DEP-004); the probes check the port instead.
+                for probe in ("livenessProbe", "readinessProbe"):
+                    self.assertEqual(container[probe]["tcpSocket"], {"port": "http"}, probe)
                 for env in container.get("env", []):
                     self.assertNotIn("value", env, f"{env['name']} must come from a Secret reference")
         finally:

@@ -10,6 +10,19 @@ replicas: 1
 resources:
   requests: {cpu: 250m, memory: 512Mi}
   limits: {cpu: "1", memory: 1Gi}
+# The platform image serves no unauthenticated health endpoint (every path needs a token), so
+# the probes check that the HTTP port accepts connections, as the compose demo does. Switch to
+# httpGet on a health path once the platform exposes one without authentication.
+probes:
+  liveness:
+    tcpSocket: {port: http}
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    failureThreshold: 6
+  readiness:
+    tcpSocket: {port: http}
+    initialDelaySeconds: 10
+    periodSeconds: 10
 # Existing Secrets, referenced by name only; the chart never renders secret values.
 secrets:
   database: {name: arkaa-database}
