@@ -35,7 +35,7 @@ case "$*" in
   *" build"|*" build "*)
     builds=$(($(cat "$STUB_LOG.builds" 2>/dev/null || echo 0) + 1))
     echo "$builds" > "$STUB_LOG.builds"
-    [ "$builds" -gt "${STUB_BUILD_FAILS:-0}" ] || exit 1 ;;
+    [ "$builds" -gt "${STUB_BUILD_FAILS:-0}" ] || { echo "failed to solve: 429 Too Many Requests" >&2; exit 1; } ;;
   *" ps -q"*) [ -n "$STUB_RUNNING" ] && echo 0123456789ab ;;
 esac
 exit 0
@@ -146,6 +146,15 @@ class DemoShPreflightTest(unittest.TestCase):
         self.assertIn("attempt 2 of 3", result.stderr)
         self.assertTrue(self.started(log))
 
+    def test_up_retries_when_the_failed_build_writes_to_stderr(self):
+        # The stub prints the download error on stderr before it exits nonzero, as docker does.
+        result, log, _ = self.preflight.run(build_fails=1)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.builds(log)), 2)
+        self.assertIn("429 Too Many Requests", result.stdout + result.stderr)
+        self.assertIn("attempt 1 of 3", result.stderr)
+        self.assertTrue(self.started(log))
+
     def test_up_stops_with_a_clear_message_after_three_failed_builds(self):
         result, log, _ = self.preflight.run(build_fails=5)
         self.assertEqual(result.returncode, 1, result.stderr)
@@ -162,6 +171,15 @@ class DemoShPreflightTest(unittest.TestCase):
 @unittest.skipUnless(shutil.which("pwsh"), "PowerShell is not installed")
 class DemoPs1PreflightTest(DemoShPreflightTest):
     preflight = Preflight(lambda tmp: ["pwsh", "-NoProfile", "-File", str(tmp / "scripts/demo.ps1"), "up"])
+
+
+class PowerShellStderrTest(unittest.TestCase):
+    def test_docker_stderr_cannot_stop_the_script(self):
+        # Windows PowerShell 5.1 turns redirected native stderr into errors; 'Stop' would end the script.
+        script = (ROOT / "scripts" / "demo.ps1").read_text()
+        body = script.split("function Invoke-Compose", 1)[1].split("\n}", 1)[0]
+        self.assertIn("$ErrorActionPreference = 'Continue'", body)
+        self.assertIn("2>&1", body)
 
 
 class PreflightPortListTest(unittest.TestCase):

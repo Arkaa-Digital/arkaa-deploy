@@ -11,8 +11,12 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 $compose = @('compose', '--env-file', '.env', '-f', 'compose/dev.yml')
 $services = @('postgres', 'keycloak', 'minio', 'valkey', 'mailpit', 'compact', 'compact-issuer', 'web')
 
+# Docker writes progress and errors to stderr. Under 'Stop', Windows PowerShell 5.1 can turn a stderr
+# line into a terminating error, which would skip the exit-code check and the build retry. Stderr is
+# therefore shown as plain text and only the exit code decides success.
 function Invoke-Compose([string[]]$Arguments) {
-    & docker @compose @Arguments | Out-Host
+    $ErrorActionPreference = 'Continue'
+    & docker @compose @Arguments 2>&1 | ForEach-Object { "$_" } | Out-Host
     return $LASTEXITCODE
 }
 
