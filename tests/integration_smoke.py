@@ -6,7 +6,7 @@ sign in on the Keycloak page as the synthetic tenant admin, choose Demo Hospital
 is already selected),
 open Organisation, add a facility with a unique code and check that its row appears.
 Patient registration is checked once its screen is on arkaa-web main (WEB-007,
-CORE-019); until then the step reports as pending and does not pass silently.
+CORE-019); until then the run shows a CI warning and DEP-004 stays open for that step.
 Usage: python tests/integration_smoke.py <output folder for the failure screenshot>
 """
 
@@ -81,7 +81,11 @@ def main(out):
         finally:
             browser.close()
     print(f"Integration smoke: signed in as {USER}, added facility {name!r}")
-    print("Integration smoke: patient registration PENDING (screen not on arkaa-web main: WEB-007)")
+    # Shown as a warning on the CI run so the missing step stays visible until it is added.
+    print(
+        "::warning title=Integration smoke::Patient registration not checked yet: "
+        "it needs CORE-019 (arkaa-platform) and WEB-007 (arkaa-web) on main; DEP-004 stays open for it"
+    )
 
 
 if __name__ == "__main__":

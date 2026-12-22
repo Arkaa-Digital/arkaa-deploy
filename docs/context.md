@@ -75,4 +75,5 @@ Integration workflow: the runtime and web charts on a kind cluster, Keycloak rea
 address from the browser and the pods, the service migrations applied from the platform checkout
 (the compact runtime does not run them itself yet), then sign-in, facility choice and adding a
 facility in the browser. The runtime chart probes its HTTP port, because the platform answers
-401 on every path without a token.
+401 on every path without a token. Patient registration is not in the smoke yet: it is added when CORE-019 and WEB-007
+are on main, and the run shows a warning until then.
