@@ -78,7 +78,9 @@ jobs:
         if: failure()
         run: |
           kubectl get pods -A || true
-          kubectl -n arkaa-demo logs deployment/compact --tail=200 || true
+          for d in $(kubectl -n arkaa-demo get deployments -o name); do
+            kubectl -n arkaa-demo logs "$d" --tail=200 || true
+          done
       - name: Remove the cluster and services
         if: always()
         working-directory: arkaa-deploy
