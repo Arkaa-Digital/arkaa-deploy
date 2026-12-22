@@ -2,7 +2,8 @@
 
 Runs on the CI runner with Python Playwright (Chromium) against the shell that
 scripts/kind-integration.sh serves at http://localhost:4200 from the kind cluster:
-sign in on the Keycloak page as the synthetic tenant admin, choose Demo Hospital,
+sign in on the Keycloak page as the synthetic tenant admin, choose Demo Hospital (or confirm it
+is already selected),
 open Organisation, add a facility with a unique code and check that its row appears.
 Patient registration is checked once its screen is on arkaa-web main (WEB-007,
 CORE-019); until then the step reports as pending and does not pass silently.
@@ -35,9 +36,13 @@ def sign_in(page):
 
 
 def choose_facility(page):
-    choice = page.get_by_role("button", name=FACILITY)
-    choice.wait_for(timeout=TIMEOUT_MS)
-    choice.click()
+    # A user with one facility goes straight in with it selected (SHL sign-in step 3); only a user
+    # with several sees the "Choose a facility" page. Either way the facility name shows first.
+    page.get_by_text(FACILITY, exact=True).first.wait_for(timeout=TIMEOUT_MS)
+    chooser = page.get_by_role("heading", name="Choose a facility", level=1)
+    if chooser.is_visible():
+        page.get_by_role("button", name=FACILITY).click()
+    expect(chooser).to_be_hidden(timeout=TIMEOUT_MS)
 
 
 def add_facility(page):
