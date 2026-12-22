@@ -50,6 +50,20 @@ class WorkflowTests(unittest.TestCase):
         trivy = next(step for step in steps if "trivy-action@" in step.get("uses", ""))
         self.assertEqual(trivy["with"]["exit-code"], "1")
 
+    def test_kind_install_of_the_rendered_app_of_apps(self):
+        """DEP-003: the rendered demo app-of-apps and charts are applied to a kind cluster in CI."""
+        job = workflow("workflow-checks")["jobs"]["kind-install"]
+        self.assertEqual(job["permissions"], {"contents": "read"})
+        run = "\n".join(step.get("run", "") for step in job["steps"])
+        self.assertIn("kind/releases/download/v0.29.0/kind-linux-amd64", run)
+        self.assertIn("sha256sum --check", run)
+        self.assertIn("bash scripts/kind-install.sh", run)
+        script = (ROOT / "scripts" / "kind-install.sh").read_text()
+        self.assertIn("argo-cd/v3.1.9/manifests/crds/application-crd.yaml", script)
+        self.assertIn("sha256sum --check", script)
+        self.assertIn("--dry-run=server", script)
+        self.assertNotIn("kind: Secret", script)
+
     def test_image_check_never_publishes(self):
         check = workflow("image-check")
         inputs = check["on"]["workflow_call"]["inputs"]

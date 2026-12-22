@@ -38,8 +38,11 @@ Application to `build/<customer>/argocd/root.yaml` and one child per runtime to
 `build/<customer>/argocd/apps/`, validated against an Application schema subset; the Argo CD
 namespace, destination cluster name and runtime namespace come from the manifest's `argocd`
 section; see
-[manifests](manifests.md). DEP-003 adds the kind install on top of it once CORE-021
-ships a runtime image.
+[manifests](manifests.md). DEP-003 adds `scripts/kind-install.sh` and the `kind-install` CI job:
+the demo manifest is rendered, the pinned Argo CD Application CRD (v3.1.9, sha256-checked) is
+installed on a kind cluster, the root and child Applications are applied, and every object the
+runtime and web charts render passes a server-side dry run in the runtime namespace. Argo CD
+itself, the sync and running pods (database, identity Secrets) are not part of this check.
 
 DEP-013 adds `charts/arkaa-web`: the shell image with `/assets/config.json` from the
 manifest's `web` settings (`authority`, `clientId`, `apiBaseUrl`); see [manifests](manifests.md).
