@@ -69,3 +69,10 @@ update-password page) and keeps screenshots at 360, 768 and 1440 px. No chart de
 yet: the chart work (DEP-003) mounts the same theme folder.
 
 Next work is tracked in issues labelled `status:ready`.
+
+DEP-004 adds `scripts/kind-integration.sh up|down` and `tests/integration_smoke.py`, run by the
+Integration workflow: the runtime and web charts on a kind cluster, Keycloak reached by one
+address from the browser and the pods, the service migrations applied from the platform checkout
+(the compact runtime does not run them itself yet), then sign-in, facility choice and adding a
+facility in the browser. The runtime chart probes its HTTP port, because the platform answers
+401 on every path without a token.

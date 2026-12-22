@@ -113,6 +113,21 @@ for name in "${RUNTIMES[@]}" arkaa-web; do
   fi
 done
 
+# The compact runtime does not run its service migrations at start-up yet (only its tests do),
+# so this throw-away cluster applies them from the platform checkout before the seed. Remove this
+# step once the runtime migrates its own schemas.
+PLATFORM_DIR=$(cd compose && cd "${PLATFORM_SRC:-../../arkaa-platform}" && pwd)
+for schema in configuration_service organisation_service auth_service workflow_service; do
+  sql=$(find "$PLATFORM_DIR/services" -path "*/src/main/resources/db/migration/$schema" -type d | head -n 1)
+  [ -n "$sql" ] || continue
+  echo "Migrating $schema"
+  docker run --rm --network kind \
+    -v "$PLATFORM_DIR/platform-starter/src/main/resources/db/migration/platform:/sql/platform:ro" \
+    -v "$sql:/sql/service:ro" \
+    flyway/flyway:12.4.0 -url="jdbc:postgresql://$PG_IP:5432/arkaa" -user="$DB_USER" -password="$DB_PASSWORD" \
+    -defaultSchema="$schema" -schemas="$schema" -locations=filesystem:/sql/platform,filesystem:/sql/service migrate
+done
+
 echo "Loading the demo seed (synthetic tenant, facilities, number series)"
 "${compose[@]}" --profile seed run --rm --no-deps demo-seed
 
