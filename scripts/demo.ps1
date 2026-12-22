@@ -1,5 +1,5 @@
 # Local demo on Windows with only Docker Desktop and Git (DEP-015). Same steps as scripts/demo.sh.
-#   .\scripts\demo.ps1 up       check Docker and the ports, build and start the demo, wait until healthy
+#   .\scripts\demo.ps1 up       check Docker and the ports, build (up to 3 tries) and start the demo, wait until healthy
 #   .\scripts\demo.ps1 down     stop the demo, keep its data
 #   .\scripts\demo.ps1 reset    stop the demo and delete its data (next "up" starts fresh)
 #   .\scripts\demo.ps1 status   one PASS/FAIL line per container and per check (sign-in, APIs)
@@ -11,8 +11,12 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 $compose = @('compose', '--env-file', '.env', '-f', 'compose/dev.yml')
 $services = @('postgres', 'keycloak', 'minio', 'valkey', 'mailpit', 'compact', 'compact-issuer', 'web')
 
+# Docker writes progress and errors to stderr. Under 'Stop', Windows PowerShell 5.1 can turn a stderr
+# line into a terminating error, which would skip the exit-code check and the build retry. Stderr is
+# therefore shown as plain text and only the exit code decides success.
 function Invoke-Compose([string[]]$Arguments) {
-    & docker @compose @Arguments | Out-Host
+    $ErrorActionPreference = 'Continue'
+    & docker @compose @Arguments 2>&1 | ForEach-Object { "$_" } | Out-Host
     return $LASTEXITCODE
 }
 
@@ -80,10 +84,28 @@ function Test-Preflight {
     return -not $failed
 }
 
+# Builds the demo images. Download sites (Maven Central, npm) sometimes refuse a burst of requests
+# with "429 Too Many Requests", so the build is tried up to three times before "up" gives up.
+# Docker keeps the finished build steps, so a second attempt continues where the first stopped.
+function Invoke-Build {
+    $attempts = if ($env:DEMO_BUILD_ATTEMPTS) { [int]$env:DEMO_BUILD_ATTEMPTS } else { 3 }
+    $delay = if ($env:DEMO_BUILD_RETRY_DELAY) { [int]$env:DEMO_BUILD_RETRY_DELAY } else { 60 }
+    for ($attempt = 1; ; $attempt++) {
+        if ((Invoke-Compose @('--profile', 'demo', 'build')) -eq 0) { return $true }
+        if ($attempt -ge $attempts) {
+            [Console]::Error.WriteLine("The demo images did not build after $attempts attempts. Check the internet connection, wait a few minutes, then run this again.")
+            return $false
+        }
+        [Console]::Error.WriteLine("The image build failed (attempt $attempt of $attempts). A download site may be limiting requests; trying again in $delay seconds.")
+        Start-Sleep -Seconds $delay
+    }
+}
+
 switch ($Command) {
     'up' {
         if (-not (Test-Preflight)) { exit 1 }
-        $code = Invoke-Compose @('--profile', 'demo', 'up', '-d', '--build', '--wait', '--wait-timeout', '600')
+        if (-not (Invoke-Build)) { exit 1 }
+        $code = Invoke-Compose @('--profile', 'demo', 'up', '-d', '--wait', '--wait-timeout', '600')
         if ($code -ne 0) { exit $code }
         $code = Invoke-Compose @('--profile', 'seed', 'run', '--rm', '--no-deps', 'demo-seed')
         if ($code -ne 0) { exit $code }
