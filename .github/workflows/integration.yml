@@ -1,0 +1,85 @@
+name: Integration
+
+# DEP-004: every merge proves the system still works together. The compact runtime and the web
+# shell, built from main of arkaa-platform and arkaa-web (or the refs given), run on a kind
+# cluster; a browser signs in on the Keycloak page and adds a facility (tests/integration_smoke.py).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      platform-ref:
+        description: arkaa-platform branch, tag or commit
+        default: main
+      web-ref:
+        description: arkaa-web branch, tag or commit
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: arkaa-deploy
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Arkaa-Digital/arkaa-platform
+          ref: ${{ inputs.platform-ref || 'main' }}
+          path: arkaa-platform
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Arkaa-Digital/arkaa-web
+          ref: ${{ inputs.web-ref || 'main' }}
+          path: arkaa-web
+          persist-credentials: false
+      - name: Install kind
+        run: |
+          kind_bin="$RUNNER_TEMP/bin/kind"
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl --fail --silent --show-error --location \
+            https://github.com/kubernetes-sigs/kind/releases/download/v0.29.0/kind-linux-amd64 \
+            --output "$kind_bin"
+          echo "c72eda46430f065fb45c5f70e7c957cc9209402ef309294821978677c8fb3284  $kind_bin" | sha256sum --check
+          chmod +x "$kind_bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Python tools (render, browser)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/it"
+          "$RUNNER_TEMP/it/bin/pip" install --quiet PyYAML==6.0.3 jsonschema==4.25.1
+          "$RUNNER_TEMP/it/bin/pip" install --quiet --only-binary=:all: playwright==1.65.2
+          "$RUNNER_TEMP/it/bin/python" -m playwright install --with-deps chromium
+      - name: Start the integration cluster (runtime and shell on kind)
+        working-directory: arkaa-deploy
+        env:
+          PLATFORM_SRC: ../../arkaa-platform
+          WEB_SRC: ../../arkaa-web
+          PYTHON: ${{ runner.temp }}/it/bin/python
+        run: bash scripts/kind-integration.sh up
+      - name: Sign in and add a facility in the browser
+        working-directory: arkaa-deploy
+        run: '"$RUNNER_TEMP/it/bin/python" tests/integration_smoke.py "$RUNNER_TEMP/integration"'
+      - name: Keep the failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: integration-smoke
+          path: ${{ runner.temp }}/integration
+          if-no-files-found: ignore
+      - name: Show cluster state on failure
+        if: failure()
+        run: |
+          kubectl get pods -A || true
+          kubectl -n arkaa-demo logs deployment/compact --tail=200 || true
+      - name: Remove the cluster and services
+        if: always()
+        working-directory: arkaa-deploy
+        run: bash scripts/kind-integration.sh down
