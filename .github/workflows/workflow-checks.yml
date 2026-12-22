@@ -75,3 +75,29 @@ jobs:
           persist-credentials: false
       - name: Check the audit partition step
         run: bash tests/audit-partitions.sh
+
+  kind-install:
+    # DEP-003: the rendered demo app-of-apps and chart objects applied to a kind cluster.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install kind
+        run: |
+          kind_bin="$RUNNER_TEMP/bin/kind"
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl --fail --silent --show-error --location \
+            https://github.com/kubernetes-sigs/kind/releases/download/v0.29.0/kind-linux-amd64 \
+            --output "$kind_bin"
+          echo "c72eda46430f065fb45c5f70e7c957cc9209402ef309294821978677c8fb3284  $kind_bin" | sha256sum --check
+          chmod +x "$kind_bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Install the demo app-of-apps on kind
+        run: |
+          python3 -m venv "$RUNNER_TEMP/kind-tests"
+          "$RUNNER_TEMP/kind-tests/bin/pip" install PyYAML==6.0.3 jsonschema==4.25.1
+          PYTHON="$RUNNER_TEMP/kind-tests/bin/python" bash scripts/kind-install.sh customers/demo.yaml
