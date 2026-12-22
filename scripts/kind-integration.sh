@@ -50,8 +50,6 @@ field() {
 mkdir -p "$STATE"
 DB_USER=$(env_value DB_USER)
 DB_PASSWORD=$(env_value DB_PASSWORD)
-REALM=http://localhost:8080/realms/arkaa-dev
-
 echo "Starting PostgreSQL and Keycloak"
 "${compose[@]}" up -d --wait postgres keycloak
 
@@ -74,6 +72,10 @@ address() {
 }
 PG_IP=$(address postgres)
 KC_IP=$(address keycloak)
+# The runtime reads the issuer's discovery document at start-up and checks every token against
+# it, so the issuer must be one address that the browser on this machine and the pods both reach:
+# Keycloak's address on the kind network (localhost inside a pod is the pod itself).
+REALM="http://$KC_IP:8080/realms/arkaa-dev"
 
 echo "Rendering $MANIFEST"
 "$PYTHON" scripts/render_customer.py "$MANIFEST" --out "$STATE/render"
@@ -85,8 +87,8 @@ kubectl -n "$NS" create secret generic arkaa-database --dry-run=client -o yaml \
   --from-literal=SPRING_DATASOURCE_URL="jdbc:postgresql://$PG_IP:5432/arkaa" \
   --from-literal=SPRING_DATASOURCE_USERNAME="$DB_USER" \
   --from-literal=SPRING_DATASOURCE_PASSWORD="$DB_PASSWORD" | kubectl apply -f -
-# Tokens carry the issuer the browser sees (localhost:8080); the runtime checks that issuer and
-# reads the signing keys from Keycloak's address on the kind network.
+# Tokens carry the issuer the browser used (REALM); the runtime checks that issuer and reads the
+# signing keys from the same address.
 kubectl -n "$NS" create secret generic arkaa-identity --dry-run=client -o yaml \
   --from-literal=SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI="$REALM" \
   --from-literal=SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI="http://$KC_IP:8080/realms/arkaa-dev/protocol/openid-connect/certs" \
