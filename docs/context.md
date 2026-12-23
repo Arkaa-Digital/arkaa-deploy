@@ -75,5 +75,10 @@ Integration workflow: the runtime and web charts on a kind cluster, Keycloak rea
 address from the browser and the pods, the service migrations applied from the platform checkout
 (the compact runtime does not run them itself yet), then sign-in, facility choice and adding a
 facility in the browser. The runtime chart probes its HTTP port, because the platform answers
-401 on every path without a token. Patient registration is not in the smoke yet: it is added when CORE-019 and WEB-007
-are on main, and the run shows a warning until then.
+401 on every path without a token. The smoke then opens Patients and registers a patient with a
+unique mobile: POST /api/v1/patients answers 2xx with the id and UHID, the record reads back on
+Patient details, and it is not listed in the directory, because CORE-019 gives a new record
+UNKNOWN disclosure status until it is classified. While the Patients
+screen is not on arkaa-web main (WEB-007), or still registers in memory without the patient
+service (CORE-019), the run passes with a warning. `tests/integration_smoke_test.py` checks the
+step against stub pages before the cluster starts.

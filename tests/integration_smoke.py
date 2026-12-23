@@ -4,18 +4,24 @@ Runs on the CI runner with Python Playwright (Chromium) against the shell that
 scripts/kind-integration.sh serves at http://localhost:4200 from the kind cluster:
 sign in on the Keycloak page as the synthetic tenant admin, choose Demo Hospital (or confirm it
 is already selected),
-open Organisation, add a facility with a unique code and check that its row appears.
-Patient registration is checked once its screen is on arkaa-web main (WEB-007,
-CORE-019); until then the run shows a CI warning and DEP-004 stays open for that step.
+open Organisation, add a facility with a unique code and check that its row appears, then
+open Patients, register a patient with a unique mobile, read it back on Patient details and
+check that it is not listed before classification (CORE-019 disclosure rules).
+When the Patients screen is not on arkaa-web main yet (WEB-007), or registers without calling
+the patient service (CORE-019), the run shows a CI warning and DEP-004 stays open for that step.
 Usage: python tests/integration_smoke.py <output folder for the failure screenshot>
 """
 
 import os
 import re
 import sys
+import string
 import time
+from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect, sync_playwright
 
 SHELL = os.environ.get("ARKAA_WEB", "http://localhost:4200/")
@@ -23,6 +29,26 @@ USER = os.environ.get("ARKAA_STACK_USER", "tenant-admin")
 PASSWORD = os.environ.get("ARKAA_STACK_PASSWORD", "dev-only-password")
 FACILITY = os.environ.get("ARKAA_SMOKE_FACILITY", "Demo Hospital")
 TIMEOUT_MS = 30_000
+PATIENT_API = re.compile(r"^/api/v1/patients/?$")
+
+
+@dataclass
+class Registered:
+    name: str
+    wired: bool  # the screen called POST /api/v1/patients (CORE-019), not its in-memory stand-in
+
+
+def unique_mobile():
+    # 10 digits starting with 9 (a valid Indian mobile), unique per run so the duplicate check passes.
+    return "9" + f"{time.time_ns() // 1000 % 10**9:09d}"
+
+
+def unique_surname():
+    n, letters = time.time_ns() // 1000, ""
+    for _ in range(5):
+        n, r = divmod(n, 26)
+        letters += string.ascii_lowercase[r]
+    return letters.title()
 
 
 def sign_in(page):
@@ -62,6 +88,62 @@ def add_facility(page):
     return name
 
 
+def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
+    """PAT-S01: register a patient. Returns None when the Patients screen is not deployed yet,
+    or the user lacks PAT.REG.VIEW (the route then does not match and the shell shows no heading).
+
+    With the patient service wired (CORE-019) the check is: POST /api/v1/patients answers 2xx with
+    the new id and UHID, the record reads back on Patient details (an authorised path), and it is
+    not listed in the directory, because a new record has UNKNOWN disclosure status until it is
+    classified. The in-memory stand-in (before CORE-019) is only checked for the confirmation."""
+    base = shell.rstrip("/")
+    page.goto(base + "/patients")
+    try:
+        page.get_by_role("heading", name="Patients", level=1).wait_for(timeout=wait_ms)
+    except PlaywrightTimeout:
+        return None
+    calls = []
+    page.on(
+        "response",
+        lambda r: calls.append(r)
+        if r.request.method == "POST" and PATIENT_API.match(urlparse(r.url).path)
+        else None,
+    )
+    first, last = "Smoke", unique_surname()
+    name = f"{first} {last}"
+    page.get_by_role("button", name="Register patient").first.click()
+    form = page.get_by_role("dialog")
+    form.get_by_label(re.compile(r"^First name")).fill(first)
+    form.get_by_label(re.compile(r"^Last name")).fill(last)
+    form.get_by_label("Age", exact=True).fill("40")
+    form.get_by_label(re.compile(r"^Gender")).select_option(label="Male")
+    form.get_by_label(re.compile(r"^Primary mobile")).fill(unique_mobile())
+    form.get_by_role("button", name="Register patient").click()
+    expect(page.get_by_text(re.compile(rf"^{first} registered with UHID \S+"))).to_be_visible(
+        timeout=wait_ms
+    )
+    if not calls:
+        return Registered(name=name, wired=False)
+
+    assert len(calls) == 1, f"expected one POST /api/v1/patients, saw {len(calls)}"
+    answer = calls[0]
+    assert 200 <= answer.status < 300, f"POST /api/v1/patients answered {answer.status}"
+    created = answer.json()
+    assert created.get("id") and created.get("uhid"), f"registration answer lacks id or UHID: {created}"
+
+    page.goto(f"{base}/patients/{created['id']}")
+    expect(page.get_by_text(name).first).to_be_visible(timeout=wait_ms)
+    assert not page.get_by_text("Patient not found").is_visible(), "registered patient not found"
+
+    page.goto(base + "/patients")
+    table = page.get_by_role("table", name="Patients")
+    expect(table).to_be_visible(timeout=wait_ms)
+    page.wait_for_load_state("networkidle")
+    listed = table.get_by_role("row", name=re.compile(name)).count()
+    assert listed == 0, f"{name!r} is listed in the directory before classification"
+    return Registered(name=name, wired=True)
+
+
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
@@ -74,6 +156,8 @@ def main(out):
             choose_facility(page)
             step = "add facility"
             name = add_facility(page)
+            step = "register patient"
+            patient = register_patient(page)
         except Exception:
             page.screenshot(path=str(out / f"failed-{step.replace(' ', '-')}.png"), full_page=True)
             print(f"Integration smoke failed at: {step}", file=sys.stderr)
@@ -81,11 +165,20 @@ def main(out):
         finally:
             browser.close()
     print(f"Integration smoke: signed in as {USER}, added facility {name!r}")
-    # Shown as a warning on the CI run so the missing step stays visible until it is added.
-    print(
-        "::warning title=Integration smoke::Patient registration not checked yet: "
-        "it needs CORE-019 (arkaa-platform) and WEB-007 (arkaa-web) on main; DEP-004 stays open for it"
-    )
+    # Shown as a warning on the CI run so the missing part stays visible until it is on main.
+    if patient is None:
+        print(
+            "::warning title=Integration smoke::Patient registration not checked yet: the Patients "
+            "screen is not open to the smoke user (WEB-007 not on arkaa-web main, or PAT.REG.VIEW "
+            "not granted until CORE-019); DEP-004 stays open for it"
+        )
+    elif not patient.wired:
+        print(
+            f"::warning title=Integration smoke::Registered {patient.name!r} on the Patients screen, "
+            "but it did not call the patient service (CORE-019, arkaa-platform); DEP-004 stays open"
+        )
+    else:
+        print(f"Integration smoke: registered patient {patient.name!r} through the patient service")
 
 
 if __name__ == "__main__":
