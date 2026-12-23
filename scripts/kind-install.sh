@@ -40,6 +40,12 @@ echo "Installing the Argo CD Application CRD"
 curl --fail --silent --show-error --location "$ARGO_CRD_URL" --output "$WORK/application-crd.yaml"
 echo "$ARGO_CRD_SHA256  $WORK/application-crd.yaml" | sha256sum --check
 kubectl apply --server-side -f "$WORK/application-crd.yaml"
+# Right after a server-side apply the CRD can still have no status.conditions, and kubectl wait
+# then fails at once ("accessor error: <nil>") instead of waiting; wait for the list to exist first.
+for _ in $(seq 1 30); do
+  [ -n "$(kubectl get crd/applications.argoproj.io -o jsonpath='{.status.conditions}')" ] && break
+  sleep 2
+done
 kubectl wait --for condition=established --timeout=60s crd/applications.argoproj.io
 
 for ns in "$CONTROL_NS" "$RUNTIME_NS"; do
