@@ -1,0 +1,121 @@
+"""Unit test for the register patient step of tests/integration_smoke.py (DEP-004).
+
+Drives the step against stub pages served on localhost, so it needs Chromium (Python Playwright)
+but no cluster: one shell without the Patients screen, one with it and the patient service wired,
+one with it still in memory (no call to the patient service).
+"""
+
+import http.server
+import sys
+import threading
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import integration_smoke  # noqa: E402
+
+PATIENTS_PAGE = """<!doctype html><html><body>
+<h1>Patients</h1>
+<button type="button" id="open">Register patient</button>
+<table aria-label="Patients"><tbody id="rows"></tbody></table>
+<div role="dialog" aria-label="Register patient" hidden id="drawer">
+  <form id="f">
+    <label for="fn">First name *</label><input id="fn">
+    <label for="ln">Last name</label><input id="ln">
+    <label for="age">Age</label><input id="age">
+    <label for="vt">Village or town</label><input id="vt">
+    <label for="g">Gender *</label>
+    <select id="g"><option value="">Select</option><option value="MALE">Male</option></select>
+    <label for="m">Primary mobile *</label><input id="m">
+  </form>
+  <button type="button" id="cancel">Cancel</button>
+  <button type="submit" form="f">Register patient</button>
+</div>
+<script>
+  const WIRED = __WIRED__;
+  const drawer = document.getElementById('drawer');
+  document.getElementById('open').onclick = () => { drawer.hidden = false; };
+  document.getElementById('f').onsubmit = async (e) => {
+    e.preventDefault();
+    const v = (id) => document.getElementById(id).value;
+    if (!v('fn') || !v('g') || !/^\\d{10}$/.test(v('m')) || !v('age')) return;
+    if (WIRED) await fetch('/api/v1/patients', { method: 'POST', body: '{}' });
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + v('fn') + ' ' + v('ln') + '</td><td>UHID-1</td>';
+    document.getElementById('rows').appendChild(tr);
+    drawer.hidden = true;
+  };
+</script></body></html>"""
+
+
+def serve(screen, wired):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.path.startswith("/patients") and screen:
+                body = PATIENTS_PAGE.replace("__WIRED__", "true" if wired else "false").encode()
+                self.send_response(200)
+            else:
+                body = b"<!doctype html><html><body><h1>Home</h1></body></html>"
+                self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            self.send_response(201)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"uhid":"UHID-1"}')
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+class RegisterPatientStep(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+
+    def run_step(self, screen, wired):
+        server = serve(screen, wired)
+        page = self.browser.new_page()
+        try:
+            shell = f"http://127.0.0.1:{server.server_address[1]}/"
+            return integration_smoke.register_patient(page, shell, wait_ms=2_000)
+        finally:
+            page.close()
+            server.shutdown()
+            server.server_close()
+
+    def test_no_patients_screen_is_reported_not_failed(self):
+        self.assertIsNone(self.run_step(screen=False, wired=False))
+
+    def test_registers_through_the_patient_service(self):
+        result = self.run_step(screen=True, wired=True)
+        self.assertRegex(result.name, r"^Smoke [A-Z][a-z]{4}$")
+        self.assertTrue(result.wired)
+
+    def test_screen_still_in_memory_is_flagged(self):
+        result = self.run_step(screen=True, wired=False)
+        self.assertFalse(result.wired)
+
+    def test_unique_mobile_is_ten_digits(self):
+        self.assertRegex(integration_smoke.unique_mobile(), r"^9\d{9}$")
+
+
+if __name__ == "__main__":
+    unittest.main()

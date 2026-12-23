@@ -2,7 +2,8 @@ name: Integration
 
 # DEP-004: every merge proves the system still works together. The compact runtime and the web
 # shell, built from main of arkaa-platform and arkaa-web (or the refs given), run on a kind
-# cluster; a browser signs in on the Keycloak page and adds a facility (tests/integration_smoke.py).
+# cluster; a browser signs in on the Keycloak page, adds a facility and registers a patient
+# (tests/integration_smoke.py).
 
 on:
   pull_request:
@@ -57,6 +58,9 @@ jobs:
           "$RUNNER_TEMP/it/bin/pip" install --quiet PyYAML==6.0.3 jsonschema==4.25.1
           "$RUNNER_TEMP/it/bin/pip" install --quiet --only-binary=:all: playwright==1.65.2
           "$RUNNER_TEMP/it/bin/python" -m playwright install --with-deps chromium
+      - name: Unit test of the browser smoke steps
+        working-directory: arkaa-deploy
+        run: '"$RUNNER_TEMP/it/bin/python" tests/integration_smoke_test.py'
       - name: Start the integration cluster (runtime and shell on kind)
         working-directory: arkaa-deploy
         env:
@@ -64,7 +68,7 @@ jobs:
           WEB_SRC: ../../arkaa-web
           PYTHON: ${{ runner.temp }}/it/bin/python
         run: bash scripts/kind-integration.sh up
-      - name: Sign in and add a facility in the browser
+      - name: Sign in, add a facility and register a patient in the browser
         working-directory: arkaa-deploy
         run: '"$RUNNER_TEMP/it/bin/python" tests/integration_smoke.py "$RUNNER_TEMP/integration"'
       - name: Keep the failure screenshot

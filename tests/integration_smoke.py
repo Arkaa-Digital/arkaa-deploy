@@ -4,18 +4,23 @@ Runs on the CI runner with Python Playwright (Chromium) against the shell that
 scripts/kind-integration.sh serves at http://localhost:4200 from the kind cluster:
 sign in on the Keycloak page as the synthetic tenant admin, choose Demo Hospital (or confirm it
 is already selected),
-open Organisation, add a facility with a unique code and check that its row appears.
-Patient registration is checked once its screen is on arkaa-web main (WEB-007,
-CORE-019); until then the run shows a CI warning and DEP-004 stays open for that step.
+open Organisation, add a facility with a unique code and check that its row appears, then
+open Patients, register a patient with a unique mobile and check that the row appears.
+When the Patients screen is not on arkaa-web main yet (WEB-007), or registers without calling
+the patient service (CORE-019), the run shows a CI warning and DEP-004 stays open for that step.
 Usage: python tests/integration_smoke.py <output folder for the failure screenshot>
 """
 
 import os
 import re
 import sys
+import string
 import time
+from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect, sync_playwright
 
 SHELL = os.environ.get("ARKAA_WEB", "http://localhost:4200/")
@@ -23,6 +28,26 @@ USER = os.environ.get("ARKAA_STACK_USER", "tenant-admin")
 PASSWORD = os.environ.get("ARKAA_STACK_PASSWORD", "dev-only-password")
 FACILITY = os.environ.get("ARKAA_SMOKE_FACILITY", "Demo Hospital")
 TIMEOUT_MS = 30_000
+PATIENT_API = re.compile(r"^/api/v1/patients/?$")
+
+
+@dataclass
+class Registered:
+    name: str
+    wired: bool  # the screen called POST /api/v1/patients (CORE-019), not its in-memory stand-in
+
+
+def unique_mobile():
+    # 10 digits starting with 9 (a valid Indian mobile), unique per run so the duplicate check passes.
+    return "9" + f"{time.time_ns() // 1000 % 10**9:09d}"
+
+
+def unique_surname():
+    n, letters = time.time_ns() // 1000, ""
+    for _ in range(5):
+        n, r = divmod(n, 26)
+        letters += string.ascii_lowercase[r]
+    return letters.title()
 
 
 def sign_in(page):
@@ -62,6 +87,35 @@ def add_facility(page):
     return name
 
 
+def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
+    """PAT-S01: register a patient. Returns None when the Patients screen is not deployed yet."""
+    page.goto(shell.rstrip("/") + "/patients")
+    try:
+        page.get_by_role("heading", name="Patients", level=1).wait_for(timeout=wait_ms)
+    except PlaywrightTimeout:
+        return None
+    calls = []
+    page.on(
+        "response",
+        lambda r: calls.append(r.status)
+        if r.request.method == "POST" and PATIENT_API.match(urlparse(r.url).path)
+        else None,
+    )
+    name = f"Smoke {unique_surname()}"
+    page.get_by_role("button", name="Register patient").first.click()
+    form = page.get_by_role("dialog")
+    form.get_by_label(re.compile(r"^First name")).fill(name.split()[0])
+    form.get_by_label(re.compile(r"^Last name")).fill(name.split()[1])
+    form.get_by_label("Age", exact=True).fill("40")
+    form.get_by_label(re.compile(r"^Gender")).select_option(label="Male")
+    form.get_by_label(re.compile(r"^Primary mobile")).fill(unique_mobile())
+    form.get_by_role("button", name="Register patient").click()
+    rows = page.get_by_role("table", name="Patients").get_by_role("row", name=re.compile(name))
+    expect(rows).to_be_visible(timeout=TIMEOUT_MS)
+    assert all(200 <= s < 300 for s in calls), f"POST /api/v1/patients answered {calls}"
+    return Registered(name=name, wired=bool(calls))
+
+
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
@@ -74,6 +128,8 @@ def main(out):
             choose_facility(page)
             step = "add facility"
             name = add_facility(page)
+            step = "register patient"
+            patient = register_patient(page)
         except Exception:
             page.screenshot(path=str(out / f"failed-{step.replace(' ', '-')}.png"), full_page=True)
             print(f"Integration smoke failed at: {step}", file=sys.stderr)
@@ -81,11 +137,19 @@ def main(out):
         finally:
             browser.close()
     print(f"Integration smoke: signed in as {USER}, added facility {name!r}")
-    # Shown as a warning on the CI run so the missing step stays visible until it is added.
-    print(
-        "::warning title=Integration smoke::Patient registration not checked yet: "
-        "it needs CORE-019 (arkaa-platform) and WEB-007 (arkaa-web) on main; DEP-004 stays open for it"
-    )
+    # Shown as a warning on the CI run so the missing part stays visible until it is on main.
+    if patient is None:
+        print(
+            "::warning title=Integration smoke::Patient registration not checked yet: "
+            "the Patients screen (WEB-007, arkaa-web) is not on main; DEP-004 stays open for it"
+        )
+    elif not patient.wired:
+        print(
+            f"::warning title=Integration smoke::Registered {patient.name!r} on the Patients screen, "
+            "but it did not call the patient service (CORE-019, arkaa-platform); DEP-004 stays open"
+        )
+    else:
+        print(f"Integration smoke: registered patient {patient.name!r} through the patient service")
 
 
 if __name__ == "__main__":
