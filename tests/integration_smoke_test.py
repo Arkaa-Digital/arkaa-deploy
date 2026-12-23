@@ -6,6 +6,7 @@ one with it still in memory (no call to the patient service).
 """
 
 import http.server
+import json
 import sys
 import threading
 import unittest
@@ -20,7 +21,9 @@ import integration_smoke  # noqa: E402
 PATIENTS_PAGE = """<!doctype html><html><body>
 <h1>Patients</h1>
 <button type="button" id="open">Register patient</button>
-<table aria-label="Patients"><tbody id="rows"></tbody></table>
+<div role="status" id="toast"></div>
+<table aria-label="Patients"><thead><tr><th>Name</th><th>UHID</th></tr></thead>
+<tbody id="rows">__ROWS__</tbody></table>
 <div role="dialog" aria-label="Register patient" hidden id="drawer">
   <form id="f">
     <label for="fn">First name *</label><input id="fn">
@@ -36,29 +39,57 @@ PATIENTS_PAGE = """<!doctype html><html><body>
 </div>
 <script>
   const WIRED = __WIRED__;
+  const LEAK = __LEAK__;
   const drawer = document.getElementById('drawer');
   document.getElementById('open').onclick = () => { drawer.hidden = false; };
   document.getElementById('f').onsubmit = async (e) => {
     e.preventDefault();
     const v = (id) => document.getElementById(id).value;
     if (!v('fn') || !v('g') || !/^\\d{10}$/.test(v('m')) || !v('age')) return;
-    if (WIRED) await fetch('/api/v1/patients', { method: 'POST', body: '{}' });
-    const tr = document.createElement('tr');
-    tr.innerHTML = '<td>' + v('fn') + ' ' + v('ln') + '</td><td>UHID-1</td>';
-    document.getElementById('rows').appendChild(tr);
+    let uhid = 'UHID-MEM';
+    if (WIRED) {
+      const r = await fetch('/api/v1/patients', {
+        method: 'POST', body: JSON.stringify({ firstName: v('fn'), lastName: v('ln') }) });
+      uhid = (await r.json()).uhid;
+    }
+    // The directory lists only classified records (CORE-019); LEAK draws a broken shell that lists
+    // the new UNKNOWN record anyway. The in-memory stand-in lists it.
+    if (!WIRED || LEAK) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + v('fn') + ' ' + v('ln') + '</td><td>' + uhid + '</td>';
+      document.getElementById('rows').appendChild(tr);
+    }
+    document.getElementById('toast').textContent = v('fn') + ' registered with UHID ' + uhid;
     drawer.hidden = true;
   };
 </script></body></html>"""
 
 
-def serve(screen, wired):
+def serve(screen, wired, leak=False, persist=True):
+    saved = {}
+
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def do_GET(self):
-            if self.path.startswith("/patients") and screen:
-                body = PATIENTS_PAGE.replace("__WIRED__", "true" if wired else "false").encode()
+            if self.path.startswith("/patients/") and screen:
+                # Patient details (PAT-S06) read through the patient service.
+                person = saved.get(self.path.rsplit("/", 1)[1])
+                title = f"{person['firstName']} {person['lastName']}" if person else "Patient not found"
+                body = f"<!doctype html><html><body><h1>{title}</h1></body></html>".encode()
+                self.send_response(200)
+            elif self.path.startswith("/patients") and screen:
+                flags = {"__WIRED__": wired, "__LEAK__": leak}
+                body = PATIENTS_PAGE
+                for key, on in flags.items():
+                    body = body.replace(key, "true" if on else "false")
+                rows = "".join(
+                    f"<tr><td>{p['firstName']} {p['lastName']}</td><td>UHID-1</td></tr>"
+                    for p in saved.values()
+                )
+                body = body.replace("__ROWS__", rows if leak else "")
+                body = body.encode()
                 self.send_response(200)
             else:
                 body = b"<!doctype html><html><body><h1>Home</h1></body></html>"
@@ -68,11 +99,13 @@ def serve(screen, wired):
             self.wfile.write(body)
 
         def do_POST(self):
-            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            person = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            if persist:
+                saved["p1"] = person
             self.send_response(201)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
-            self.wfile.write(b'{"uhid":"UHID-1"}')
+            self.wfile.write(b'{"id":"p1","uhid":"UHID-1"}')
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -90,8 +123,8 @@ class RegisterPatientStep(unittest.TestCase):
         cls.browser.close()
         cls.playwright.stop()
 
-    def run_step(self, screen, wired):
-        server = serve(screen, wired)
+    def run_step(self, screen, wired, **kw):
+        server = serve(screen, wired, **kw)
         page = self.browser.new_page()
         try:
             shell = f"http://127.0.0.1:{server.server_address[1]}/"
@@ -108,6 +141,14 @@ class RegisterPatientStep(unittest.TestCase):
         result = self.run_step(screen=True, wired=True)
         self.assertRegex(result.name, r"^Smoke [A-Z][a-z]{4}$")
         self.assertTrue(result.wired)
+
+    def test_new_record_listed_before_classification_fails(self):
+        with self.assertRaisesRegex(AssertionError, "before classification"):
+            self.run_step(screen=True, wired=True, leak=True)
+
+    def test_record_not_readable_after_registration_fails(self):
+        with self.assertRaises(AssertionError):
+            self.run_step(screen=True, wired=True, persist=False)
 
     def test_screen_still_in_memory_is_flagged(self):
         result = self.run_step(screen=True, wired=False)

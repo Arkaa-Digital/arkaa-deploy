@@ -5,7 +5,8 @@ scripts/kind-integration.sh serves at http://localhost:4200 from the kind cluste
 sign in on the Keycloak page as the synthetic tenant admin, choose Demo Hospital (or confirm it
 is already selected),
 open Organisation, add a facility with a unique code and check that its row appears, then
-open Patients, register a patient with a unique mobile and check that the row appears.
+open Patients, register a patient with a unique mobile, read it back on Patient details and
+check that it is not listed before classification (CORE-019 disclosure rules).
 When the Patients screen is not on arkaa-web main yet (WEB-007), or registers without calling
 the patient service (CORE-019), the run shows a CI warning and DEP-004 stays open for that step.
 Usage: python tests/integration_smoke.py <output folder for the failure screenshot>
@@ -89,8 +90,14 @@ def add_facility(page):
 
 def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     """PAT-S01: register a patient. Returns None when the Patients screen is not deployed yet,
-    or the user lacks PAT.REG.VIEW (the route then does not match and the shell shows no heading)."""
-    page.goto(shell.rstrip("/") + "/patients")
+    or the user lacks PAT.REG.VIEW (the route then does not match and the shell shows no heading).
+
+    With the patient service wired (CORE-019) the check is: POST /api/v1/patients answers 2xx with
+    the new id and UHID, the record reads back on Patient details (an authorised path), and it is
+    not listed in the directory, because a new record has UNKNOWN disclosure status until it is
+    classified. The in-memory stand-in (before CORE-019) is only checked for the confirmation."""
+    base = shell.rstrip("/")
+    page.goto(base + "/patients")
     try:
         page.get_by_role("heading", name="Patients", level=1).wait_for(timeout=wait_ms)
     except PlaywrightTimeout:
@@ -98,23 +105,43 @@ def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     calls = []
     page.on(
         "response",
-        lambda r: calls.append(r.status)
+        lambda r: calls.append(r)
         if r.request.method == "POST" and PATIENT_API.match(urlparse(r.url).path)
         else None,
     )
-    name = f"Smoke {unique_surname()}"
+    first, last = "Smoke", unique_surname()
+    name = f"{first} {last}"
     page.get_by_role("button", name="Register patient").first.click()
     form = page.get_by_role("dialog")
-    form.get_by_label(re.compile(r"^First name")).fill(name.split()[0])
-    form.get_by_label(re.compile(r"^Last name")).fill(name.split()[1])
+    form.get_by_label(re.compile(r"^First name")).fill(first)
+    form.get_by_label(re.compile(r"^Last name")).fill(last)
     form.get_by_label("Age", exact=True).fill("40")
     form.get_by_label(re.compile(r"^Gender")).select_option(label="Male")
     form.get_by_label(re.compile(r"^Primary mobile")).fill(unique_mobile())
     form.get_by_role("button", name="Register patient").click()
-    rows = page.get_by_role("table", name="Patients").get_by_role("row", name=re.compile(name))
-    expect(rows).to_be_visible(timeout=TIMEOUT_MS)
-    assert all(200 <= s < 300 for s in calls), f"POST /api/v1/patients answered {calls}"
-    return Registered(name=name, wired=bool(calls))
+    expect(page.get_by_text(re.compile(rf"^{first} registered with UHID \S+"))).to_be_visible(
+        timeout=wait_ms
+    )
+    if not calls:
+        return Registered(name=name, wired=False)
+
+    assert len(calls) == 1, f"expected one POST /api/v1/patients, saw {len(calls)}"
+    answer = calls[0]
+    assert 200 <= answer.status < 300, f"POST /api/v1/patients answered {answer.status}"
+    created = answer.json()
+    assert created.get("id") and created.get("uhid"), f"registration answer lacks id or UHID: {created}"
+
+    page.goto(f"{base}/patients/{created['id']}")
+    expect(page.get_by_text(name).first).to_be_visible(timeout=wait_ms)
+    assert not page.get_by_text("Patient not found").is_visible(), "registered patient not found"
+
+    page.goto(base + "/patients")
+    table = page.get_by_role("table", name="Patients")
+    expect(table).to_be_visible(timeout=wait_ms)
+    page.wait_for_load_state("networkidle")
+    listed = table.get_by_role("row", name=re.compile(name)).count()
+    assert listed == 0, f"{name!r} is listed in the directory before classification"
+    return Registered(name=name, wired=True)
 
 
 def main(out):
