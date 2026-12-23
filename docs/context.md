@@ -29,8 +29,8 @@ platform resource server reads are not seeded yet.
 DEP-009 adds the customer manifest schema, a synthetic `customers/demo.yaml`,
 and a checker run on every pull request; see [manifests](manifests.md).
 DEP-010 adds `charts/arkaa-runtime` (Deployment, Service, ServiceAccount, module
-ConfigMap; non-root, read-only root filesystem, resource limits, actuator health
-probes) and `scripts/render_customer.py`, which validates a manifest and writes one
+ConfigMap; non-root, read-only root filesystem, resource limits, TCP liveness and
+readiness probes on the HTTP port) and `scripts/render_customer.py`, which validates a manifest and writes one
 values file per runtime. Database and identity settings come only from existing
 Secrets referenced by name. CI lints and templates the chart for `customers/demo.yaml`.
 DEP-011 adds the Argo CD app-of-apps: `render_customer.py` also writes a root
@@ -69,3 +69,11 @@ update-password page) and keeps screenshots at 360, 768 and 1440 px. No chart de
 yet: the chart work (DEP-003) mounts the same theme folder.
 
 Next work is tracked in issues labelled `status:ready`.
+
+DEP-004 adds `scripts/kind-integration.sh up|down` and `tests/integration_smoke.py`, run by the
+Integration workflow: the runtime and web charts on a kind cluster, Keycloak reached by one
+address from the browser and the pods, the service migrations applied from the platform checkout
+(the compact runtime does not run them itself yet), then sign-in, facility choice and adding a
+facility in the browser. The runtime chart probes its HTTP port, because the platform answers
+401 on every path without a token. Patient registration is not in the smoke yet: it is added when CORE-019 and WEB-007
+are on main, and the run shows a warning until then.

@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# DEP-004: run the compact runtime and the web shell on a kind cluster and serve the shell at
+# http://localhost:4200 for the end-to-end smoke (tests/integration_smoke.py).
+#
+# Usage: bash scripts/kind-integration.sh up|down
+# Needs Docker, kind, kubectl, helm and python3 with PyYAML and jsonschema (PYTHON overrides
+# python3). PLATFORM_SRC and WEB_SRC point at checkouts of arkaa-platform and arkaa-web, as for
+# the demo.
+#
+# up: PostgreSQL and Keycloak start from compose/dev.yml on the runner (synthetic dev realm);
+# the platform and web images are built from source and loaded into a kind cluster; the demo
+# manifest is rendered and both charts are installed with those images; the two database and
+# identity Secrets are created for this throw-away cluster only; the demo seed is loaded after the
+# runtime has migrated; a local proxy serves the shell and /api/ on localhost:4200 the way the
+# ingress does in a customer cluster. Synthetic data only.
+set -euo pipefail
+
+ACTION=${1:-up}
+MANIFEST=${MANIFEST:-customers/demo.yaml}
+PYTHON=${PYTHON:-python3}
+CLUSTER=${KIND_CLUSTER:-arkaa-it}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+STATE="$ROOT/build/integration"
+cd "$ROOT"
+[ -f .env ] || cp .env.example .env
+compose=(docker compose --env-file .env -f compose/dev.yml)
+
+env_value() { sed -n "s/^$1=//p" .env | head -n 1; }
+
+down() {
+  if [ -f "$STATE/port-forward.pids" ]; then
+    xargs -r kill <"$STATE/port-forward.pids" 2>/dev/null || true
+    rm -f "$STATE/port-forward.pids"
+  fi
+  docker rm -f arkaa-it-proxy >/dev/null 2>&1 || true
+  kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true
+  "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+}
+
+if [ "$ACTION" = down ]; then
+  down
+  exit 0
+fi
+[ "$ACTION" = up ] || { echo "Usage: $0 up|down" >&2; exit 2; }
+
+field() {
+  "$PYTHON" -c 'import functools, sys, yaml; print(functools.reduce(lambda d, k: d[k], sys.argv[2:], yaml.safe_load(open(sys.argv[1]))))' "$@"
+}
+
+mkdir -p "$STATE"
+DB_USER=$(env_value DB_USER)
+DB_PASSWORD=$(env_value DB_PASSWORD)
+echo "Starting PostgreSQL and Keycloak"
+"${compose[@]}" up -d --wait postgres keycloak
+
+echo "Building the platform and web images"
+"${compose[@]}" --profile demo build compact web
+
+if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
+  kind create cluster --name "$CLUSTER" --wait 180s
+fi
+kubectl config use-context "kind-$CLUSTER" >/dev/null
+kind load docker-image --name "$CLUSTER" arkaa-platform:demo arkaa-web:demo
+
+# The kind node and the compose services share the "kind" Docker network, so pods reach the
+# database and Keycloak by container address.
+address() {
+  local id
+  id=$("${compose[@]}" ps -q "$1")
+  docker network connect kind "$id" 2>/dev/null || true
+  docker inspect -f '{{with index .NetworkSettings.Networks "kind"}}{{.IPAddress}}{{end}}' "$id"
+}
+PG_IP=$(address postgres)
+KC_IP=$(address keycloak)
+# The runtime reads the issuer's discovery document at start-up and checks every token against
+# it, so the issuer must be one address that the browser on this machine and the pods both reach:
+# Keycloak's address on the kind network (localhost inside a pod is the pod itself).
+REALM="http://$KC_IP:8080/realms/arkaa-dev"
+
+echo "Rendering $MANIFEST"
+"$PYTHON" scripts/render_customer.py "$MANIFEST" --out "$STATE/render"
+NS=$(field "$MANIFEST" argocd namespace)
+kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
+
+# Test-cluster Secrets with the dev values from .env; customer clusters provide their own.
+kubectl -n "$NS" create secret generic arkaa-database --dry-run=client -o yaml \
+  --from-literal=SPRING_DATASOURCE_URL="jdbc:postgresql://$PG_IP:5432/arkaa" \
+  --from-literal=SPRING_DATASOURCE_USERNAME="$DB_USER" \
+  --from-literal=SPRING_DATASOURCE_PASSWORD="$DB_PASSWORD" | kubectl apply -f -
+# Tokens carry the issuer the browser used (REALM); the runtime checks that issuer and reads the
+# signing keys from the same address.
+kubectl -n "$NS" create secret generic arkaa-identity --dry-run=client -o yaml \
+  --from-literal=SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI="$REALM" \
+  --from-literal=SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI="http://$KC_IP:8080/realms/arkaa-dev/protocol/openid-connect/certs" \
+  --from-literal=ARKAA_SESSION_PREVIEW_USER="$(sed -n 's/^ *ARKAA_SESSION_PREVIEW_USER: *//p' compose/dev.yml | head -n 1)" \
+  | kubectl apply -f -
+
+echo "Installing the runtime and web charts"
+RUNTIMES=()
+for values in "$STATE"/render/*.values.yaml; do
+  name=$(field "$values" name)
+  RUNTIMES+=("$name")
+  helm upgrade --install "$name" charts/arkaa-runtime -n "$NS" -f "$values" --set image=arkaa-platform:demo
+done
+helm upgrade --install arkaa-web charts/arkaa-web -n "$NS" -f "$STATE/render/web/shell.values.yaml" \
+  --set image=arkaa-web:demo --set config.authority="$REALM" --set config.apiBaseUrl=/api/
+
+for name in "${RUNTIMES[@]}" arkaa-web; do
+  if ! kubectl -n "$NS" rollout status "deployment/$name" --timeout=420s; then
+    kubectl -n "$NS" describe pods -l "app.kubernetes.io/name=$name" | tail -40 >&2
+    kubectl -n "$NS" logs "deployment/$name" --tail=200 >&2 || true
+    exit 1
+  fi
+done
+
+# The compact runtime does not run its service migrations at start-up yet (only its tests do),
+# so this throw-away cluster applies them from the platform checkout before the seed. Remove this
+# step once the runtime migrates its own schemas.
+PLATFORM_DIR=$(cd compose && cd "${PLATFORM_SRC:-../../arkaa-platform}" && pwd)
+for schema in configuration_service organisation_service auth_service workflow_service; do
+  sql=$(find "$PLATFORM_DIR/services" -path "*/src/main/resources/db/migration/$schema" -type d | head -n 1)
+  [ -n "$sql" ] || continue
+  echo "Migrating $schema"
+  docker run --rm --network kind \
+    -v "$PLATFORM_DIR/platform-starter/src/main/resources/db/migration/platform:/sql/platform:ro" \
+    -v "$sql:/sql/service:ro" \
+    flyway/flyway:12.4.0 -url="jdbc:postgresql://$PG_IP:5432/arkaa" -user="$DB_USER" -password="$DB_PASSWORD" \
+    -defaultSchema="$schema" -schemas="$schema" -locations=filesystem:/sql/platform,filesystem:/sql/service migrate
+done
+
+echo "Loading the demo seed (synthetic tenant, facilities, number series)"
+"${compose[@]}" --profile seed run --rm --no-deps demo-seed
+
+echo "Serving the shell and /api/ on localhost:4200"
+: >"$STATE/port-forward.pids"
+kubectl -n "$NS" port-forward svc/arkaa-web 18080:8080 >"$STATE/pf-web.log" 2>&1 &
+echo $! >>"$STATE/port-forward.pids"
+kubectl -n "$NS" port-forward "svc/${RUNTIMES[0]}" 18081:8080 >"$STATE/pf-api.log" 2>&1 &
+echo $! >>"$STATE/port-forward.pids"
+cat >"$STATE/proxy.conf" <<'EOF'
+events {}
+http {
+  server {
+    listen 127.0.0.1:4200;
+    location /api/ { proxy_pass http://127.0.0.1:18081; proxy_set_header Host $host; }
+    location / { proxy_pass http://127.0.0.1:18080; proxy_set_header Host $host; }
+  }
+}
+EOF
+docker rm -f arkaa-it-proxy >/dev/null 2>&1 || true
+docker run -d --name arkaa-it-proxy --network host \
+  -v "$STATE/proxy.conf:/etc/nginx/nginx.conf:ro" nginx:1.29-alpine >/dev/null
+for _ in $(seq 1 30); do
+  if curl -fsS -o /dev/null http://localhost:4200/assets/config.json; then
+    echo "Integration cluster: http://localhost:4200 (runtime ${RUNTIMES[*]}, namespace $NS)"
+    exit 0
+  fi
+  sleep 2
+done
+echo "The shell did not answer on localhost:4200" >&2
+exit 1
