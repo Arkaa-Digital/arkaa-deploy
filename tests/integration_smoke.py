@@ -88,7 +88,8 @@ def add_facility(page):
 
 
 def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
-    """PAT-S01: register a patient. Returns None when the Patients screen is not deployed yet."""
+    """PAT-S01: register a patient. Returns None when the Patients screen is not deployed yet,
+    or the user lacks PAT.REG.VIEW (the route then does not match and the shell shows no heading)."""
     page.goto(shell.rstrip("/") + "/patients")
     try:
         page.get_by_role("heading", name="Patients", level=1).wait_for(timeout=wait_ms)
@@ -140,8 +141,9 @@ def main(out):
     # Shown as a warning on the CI run so the missing part stays visible until it is on main.
     if patient is None:
         print(
-            "::warning title=Integration smoke::Patient registration not checked yet: "
-            "the Patients screen (WEB-007, arkaa-web) is not on main; DEP-004 stays open for it"
+            "::warning title=Integration smoke::Patient registration not checked yet: the Patients "
+            "screen is not open to the smoke user (WEB-007 not on arkaa-web main, or PAT.REG.VIEW "
+            "not granted until CORE-019); DEP-004 stays open for it"
         )
     elif not patient.wired:
         print(
