@@ -83,6 +83,19 @@ BEGIN
         RAISE NOTICE 'skipped facility_label: not in this platform build yet';
     END IF;
 
+    -- CORE-037: registration needs a UHID series per facility, provisioned by an administrator.
+    -- Synthetic prefixes for the two demo facilities; the series starts at 1 and only advances.
+    IF to_regclass('patient_service.patient_uhid_series') IS NOT NULL THEN
+        INSERT INTO patient_service.patient_uhid_series
+            (id, tenant_id, facility_id, prefix, created_by, updated_by)
+        VALUES ('0190a000-0000-7000-8000-0000000003a1', demo_tenant, '0190a000-0000-7000-8000-000000000001', 'DH', demo_user, demo_user),
+               ('0190a000-0000-7000-8000-0000000003a2', demo_tenant, '0190a000-0000-7000-8000-000000000002', 'DC', demo_user, demo_user)
+        ON CONFLICT DO NOTHING;
+        RAISE NOTICE 'seeded patient_uhid_series';
+    ELSE
+        RAISE NOTICE 'skipped patient_uhid_series: not in this platform build yet';
+    END IF;
+
     IF to_regclass('auth_service.role_master') IS NOT NULL THEN
         INSERT INTO auth_service.role_master (id, tenant_id, code, created_by, updated_by)
         VALUES ('0190a000-0000-7000-8000-0000000002a1', demo_tenant, 'FRONT_OFFICE', demo_user, demo_user),
