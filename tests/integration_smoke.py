@@ -64,6 +64,15 @@ def sign_in(page, user=None):
     assert me.value.status == 200, f"GET /api/v1/me answered {me.value.status}"
 
 
+def open_in_app(page, path):
+    """Navigates inside the signed-in shell. A full page load would sign in again through the
+    identity provider, which returns to the home page and drops the session's facility."""
+    page.evaluate(
+        "path => { history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')); }",
+        "/" + path.lstrip("/"),
+    )
+
+
 def choose_facility(page):
     # A user with one facility goes straight in with it selected (SHL sign-in step 3); only a user
     # with several sees the "Choose a facility" page. Either way the facility name shows first.
@@ -75,14 +84,16 @@ def choose_facility(page):
 
 
 def add_facility(page):
-    code = f"it{int(time.time()) % 100000}"
+    code = f"IT{int(time.time()) % 100000}"
     name = f"Integration Clinic {code[2:]}"
-    page.goto(SHELL.rstrip("/") + "/admin/organisation")
+    open_in_app(page, "/admin/organisation")
     expect(page.get_by_role("heading", name="Organisation", level=1)).to_be_visible(timeout=TIMEOUT_MS)
     page.get_by_role("button", name="Add facility").first.click()
     page.get_by_label("Facility code").fill(code)
     page.get_by_label("Facility name").fill(name)
     page.get_by_label("State code").fill("29")
+    # The live organisation service needs an upper-case code and a known time zone.
+    page.get_by_role("dialog").get_by_label("Time zone").fill("Asia/Kolkata")
     # The submit button reads "Save facility" on the first screen and "Add facility" in the
     # rebuilt drawer (WEB-028); the last matching button is the one inside the form.
     page.get_by_role("dialog").get_by_role("button", name=re.compile(r"^(Save|Add) facility$")).last.click()
@@ -115,12 +126,19 @@ def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     first, last = "Smoke", unique_surname()
     name = f"{first} {last}"
     page.get_by_role("button", name="Register patient").first.click()
-    form = page.get_by_role("dialog")
-    form.get_by_label(re.compile(r"^First name")).fill(first)
-    form.get_by_label(re.compile(r"^Last name")).fill(last)
-    form.get_by_label("Age", exact=True).fill("40")
-    form.get_by_label(re.compile(r"^Gender")).select_option(label="Male")
-    form.get_by_label(re.compile(r"^Primary mobile")).fill(unique_mobile())
+    # Fields by accessible name prefix: a required marker may or may not be part of the name.
+    form = page.get_by_role("dialog", name="Register patient")
+    form.wait_for(state="visible", timeout=wait_ms)
+
+    def field(role, label):
+        return form.get_by_role(role, name=re.compile(rf"^{label}\b")).first
+
+    field("textbox", "First name").fill(first)
+    field("textbox", "Last name").fill(last)
+    # The live drawer saves the date of birth, not an age (WEB-029).
+    field("textbox", "Date of birth").fill("1986-01-15")
+    field("combobox", "Gender").select_option(label="Male")
+    field("textbox", "Primary mobile").fill(unique_mobile())
     form.get_by_role("button", name="Register patient").click()
     expect(page.get_by_text(re.compile(rf"^{first} registered with UHID \S+"))).to_be_visible(
         timeout=wait_ms
@@ -147,9 +165,10 @@ def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     return Registered(name=name, wired=True)
 
 
-def register_as_front_office(browser):
+def register_as_front_office(browser, out):
     """Signs in as the registrar in a fresh context and registers a patient. Returns None, as
-    register_patient does, when the registrar cannot sign in or reach a facility yet."""
+    register_patient does, when the registrar cannot sign in or reach a facility yet. On a failure
+    the registrar's own page is kept (screenshot and accessibility snapshot), not the admin's."""
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     try:
         page = context.new_page()
@@ -159,7 +178,12 @@ def register_as_front_office(browser):
         except (PlaywrightTimeout, AssertionError) as missing:
             print(f"Integration smoke: {REGISTRAR} could not sign in to a facility: {missing}")
             return None
-        return register_patient(page)
+        try:
+            return register_patient(page)
+        except Exception:
+            page.screenshot(path=str(out / "failed-register-patient-front-office.png"), full_page=True)
+            print(page.locator("body").aria_snapshot(), file=sys.stderr)
+            raise
     finally:
         context.close()
 
@@ -177,7 +201,7 @@ def main(out):
             step = "add facility"
             name = add_facility(page)
             step = "register patient"
-            patient = register_as_front_office(browser)
+            patient = register_as_front_office(browser, out)
         except Exception:
             page.screenshot(path=str(out / f"failed-{step.replace(' ', '-')}.png"), full_page=True)
             print(f"Integration smoke failed at: {step}", file=sys.stderr)

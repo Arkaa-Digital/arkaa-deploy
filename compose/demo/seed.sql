@@ -56,21 +56,50 @@ BEGIN
         RAISE NOTICE 'skipped number_series_master: not in this platform build yet';
     END IF;
 
-    -- DEP-004: front office registers patients at Demo Hospital only. The patient codes follow the
+    -- DEP-004: the tenant admin (organisation only) and front office have local accounts at Demo
+    -- Hospital, so auth opens their sessions. Front office registers patients at Demo Hospital only. The patient codes follow the
     -- Phase 1 spec; no other role, and never the tenant admin, gets them here.
     PERFORM pg_catalog.set_config('app.tenant_id', demo_tenant::text, true);
     IF to_regclass('auth_service.user_master') IS NOT NULL THEN
         INSERT INTO auth_service.user_master (id, tenant_id, identity_subject, enabled, created_by, updated_by)
-        VALUES ('0190a000-0000-7000-8000-0000000002f1', demo_tenant, '0190a000-0000-7000-8000-0000000000f1', true, demo_user, demo_user)
+        VALUES ('0190a000-0000-7000-8000-0000000002f1', demo_tenant, '0190a000-0000-7000-8000-0000000000f1', true, demo_user, demo_user),
+               ('0190a000-0000-7000-8000-0000000002f0', demo_tenant, '0190a000-0000-7000-8000-0000000000d1', true, demo_user, demo_user)
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded user_master';
     ELSE
         RAISE NOTICE 'skipped user_master: not in this platform build yet';
     END IF;
 
+    -- CORE-043: facility names for the session bootstrap; in a running system the organisation
+    -- facility events keep this table, but the seed writes the facilities directly.
+    IF to_regclass('auth_service.facility_label') IS NOT NULL THEN
+        INSERT INTO auth_service.facility_label
+            (id, tenant_id, facility_id, code, name, active, source_event_at, created_by, updated_by)
+        VALUES ('0190a000-0000-7000-8000-000000000001', demo_tenant, '0190a000-0000-7000-8000-000000000001', 'DH', 'Demo Hospital', true, now(), demo_user, demo_user),
+               ('0190a000-0000-7000-8000-000000000002', demo_tenant, '0190a000-0000-7000-8000-000000000002', 'DC', 'Demo Clinic', true, now(), demo_user, demo_user)
+        ON CONFLICT DO NOTHING;
+        RAISE NOTICE 'seeded facility_label';
+    ELSE
+        RAISE NOTICE 'skipped facility_label: not in this platform build yet';
+    END IF;
+
+    -- CORE-037: registration needs a UHID series per facility, provisioned by an administrator.
+    -- Synthetic prefixes for the two demo facilities; the series starts at 1 and only advances.
+    IF to_regclass('patient_service.patient_uhid_series') IS NOT NULL THEN
+        INSERT INTO patient_service.patient_uhid_series
+            (id, tenant_id, facility_id, prefix, created_by, updated_by)
+        VALUES ('0190a000-0000-7000-8000-0000000003a1', demo_tenant, '0190a000-0000-7000-8000-000000000001', 'DH', demo_user, demo_user),
+               ('0190a000-0000-7000-8000-0000000003a2', demo_tenant, '0190a000-0000-7000-8000-000000000002', 'DC', demo_user, demo_user)
+        ON CONFLICT DO NOTHING;
+        RAISE NOTICE 'seeded patient_uhid_series';
+    ELSE
+        RAISE NOTICE 'skipped patient_uhid_series: not in this platform build yet';
+    END IF;
+
     IF to_regclass('auth_service.role_master') IS NOT NULL THEN
         INSERT INTO auth_service.role_master (id, tenant_id, code, created_by, updated_by)
-        VALUES ('0190a000-0000-7000-8000-0000000002a1', demo_tenant, 'FRONT_OFFICE', demo_user, demo_user)
+        VALUES ('0190a000-0000-7000-8000-0000000002a1', demo_tenant, 'FRONT_OFFICE', demo_user, demo_user),
+               ('0190a000-0000-7000-8000-0000000002a0', demo_tenant, 'TENANT_ADMIN', demo_user, demo_user)
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded role_master';
     ELSE
@@ -83,7 +112,10 @@ BEGIN
             ('0190a000-0000-7000-8000-0000000002b1', demo_tenant, 'PAT.PATIENT.READ', demo_user, demo_user),
             ('0190a000-0000-7000-8000-0000000002b2', demo_tenant, 'PAT.PATIENT.CREATE', demo_user, demo_user),
             ('0190a000-0000-7000-8000-0000000002b3', demo_tenant, 'PAT.PATIENT.EDIT', demo_user, demo_user),
-            ('0190a000-0000-7000-8000-0000000002b4', demo_tenant, 'PAT.CARD.PRINT', demo_user, demo_user)
+            ('0190a000-0000-7000-8000-0000000002b4', demo_tenant, 'PAT.CARD.PRINT', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-0000000002b5', demo_tenant, 'TEN.FACILITY.MANAGE', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-0000000002b6', demo_tenant, 'TEN.PROFILE.EDIT', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-0000000002b7', demo_tenant, 'TEN.ORG.VIEW', demo_user, demo_user)
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded permission_master';
     ELSE
@@ -95,8 +127,12 @@ BEGIN
         SELECT gen_random_uuid(), demo_tenant, r.id, p.id, demo_user, demo_user
         FROM auth_service.role_master r
         JOIN auth_service.permission_master p ON p.tenant_id = r.tenant_id
-        WHERE r.tenant_id = demo_tenant AND r.code = 'FRONT_OFFICE'
-          AND p.code IN ('PAT.PATIENT.READ', 'PAT.PATIENT.CREATE', 'PAT.PATIENT.EDIT', 'PAT.CARD.PRINT')
+        -- Front office registers patients; the tenant admin manages the organisation only
+        -- (TEN.ORG.VIEW opens the Organisation screen; the service checks the manage permissions).
+        WHERE r.tenant_id = demo_tenant
+          AND ((r.code = 'FRONT_OFFICE'
+                AND p.code IN ('PAT.PATIENT.READ', 'PAT.PATIENT.CREATE', 'PAT.PATIENT.EDIT', 'PAT.CARD.PRINT'))
+            OR (r.code = 'TENANT_ADMIN' AND p.code IN ('TEN.ORG.VIEW', 'TEN.FACILITY.MANAGE', 'TEN.PROFILE.EDIT')))
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded role_permission_map';
     ELSE
@@ -105,10 +141,12 @@ BEGIN
 
     IF to_regclass('auth_service.user_role_map') IS NOT NULL THEN
         INSERT INTO auth_service.user_role_map (id, tenant_id, facility_id, user_id, role_id, created_by, updated_by)
-        SELECT '0190a000-0000-7000-8000-0000000002d1', demo_tenant, '0190a000-0000-7000-8000-000000000001', u.id, r.id, demo_user, demo_user
-        FROM auth_service.user_master u
-        JOIN auth_service.role_master r ON r.tenant_id = u.tenant_id AND r.code = 'FRONT_OFFICE'
-        WHERE u.tenant_id = demo_tenant AND u.identity_subject = '0190a000-0000-7000-8000-0000000000f1'
+        SELECT g.id, demo_tenant, '0190a000-0000-7000-8000-000000000001', u.id, r.id, demo_user, demo_user
+        FROM (VALUES ('0190a000-0000-7000-8000-0000000002d1'::uuid, '0190a000-0000-7000-8000-0000000000f1', 'FRONT_OFFICE'),
+                     ('0190a000-0000-7000-8000-0000000002d0'::uuid, '0190a000-0000-7000-8000-0000000000d1', 'TENANT_ADMIN'))
+             AS g (id, subject, role_code)
+        JOIN auth_service.user_master u ON u.tenant_id = demo_tenant AND u.identity_subject::text = g.subject
+        JOIN auth_service.role_master r ON r.tenant_id = u.tenant_id AND r.code = g.role_code
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded user_role_map';
     ELSE

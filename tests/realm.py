@@ -111,6 +111,44 @@ class WebClientTest(unittest.TestCase):
                     m["config"]["included.custom.audience"] = "other"
         self.assert_rejected(wrong, "platform audience")
 
+    def test_web_tokens_carry_the_facility_and_permission_claims(self):
+        # The platform resource servers read facility_id and the permissions map from the access
+        # token (KeycloakClaims); without them every organisation and patient call is refused.
+        mappers = {m["name"]: m["config"] for m in self.client(self.realm)["protocolMappers"]}
+        self.assertEqual(mappers["facility_id"]["jsonType.label"], "String")
+        self.assertEqual(mappers["permissions"]["jsonType.label"], "JSON")
+        for name in ("facility_id", "permissions"):
+            self.assertEqual(mappers[name]["user.attribute"], name)
+            self.assertEqual(mappers[name]["access.token.claim"], "true")
+            self.assertEqual(mappers[name]["id.token.claim"], "false")
+
+    def test_grants_follow_the_demo_seed_and_least_privilege(self):
+        groups = {
+            f"/test-tenant/{g['name']}": g["attributes"]
+            for g in self.realm["groups"][0].get("subGroups", [])
+        }
+        expected = {
+            "tenant-admin": {
+                "TEN.ORG.VIEW": "TENANT",
+                "TEN.FACILITY.MANAGE": "TENANT",
+                "TEN.PROFILE.EDIT": "TENANT",
+            },
+            "front-office": {
+                "PAT.PATIENT.READ": "FACILITY",
+                "PAT.PATIENT.CREATE": "FACILITY",
+                "PAT.PATIENT.EDIT": "FACILITY",
+                "PAT.CARD.PRINT": "FACILITY",
+            },
+        }
+        for user in self.realm["users"]:
+            granted = [groups[g] for g in user.get("groups", []) if g in groups]
+            if user["username"] not in expected:
+                self.assertEqual(granted, [], f"{user['username']} must carry no permissions")
+                continue
+            self.assertEqual(len(granted), 1, user["username"])
+            self.assertEqual(granted[0]["facility_id"], ["0190a000-0000-7000-8000-000000000001"])
+            self.assertEqual(json.loads(granted[0]["permissions"][0]), expected[user["username"]])
+
     def test_requires_exactly_one_web_client(self):
         realm = copy.deepcopy(self.realm)
         realm["clients"] = [c for c in realm["clients"] if c["clientId"] != "arkaa-web"]

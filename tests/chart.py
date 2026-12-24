@@ -76,7 +76,7 @@ class ChartSource(unittest.TestCase):
                 self.assertNotIn("kind: Secret", text)
                 self.assertNotRegex(text.lower(), r"password\s*:")
         values = yaml.safe_load((CHART / "values.yaml").read_text())
-        self.assertEqual(set(values["secrets"]), {"database", "identity", "migration"})
+        self.assertEqual(set(values["secrets"]), {"database", "identity", "migration", "services", "trust"})
         for ref in values["secrets"].values():
             self.assertEqual(set(ref), {"name"})
 
@@ -105,6 +105,53 @@ class ChartSource(unittest.TestCase):
                     self.assertEqual(container[probe]["tcpSocket"], {"port": "http"}, probe)
                 for env in container.get("env", []):
                     self.assertNotIn("value", env, f"{env['name']} must come from a Secret reference")
+                # DEP-004: the compact runtime reads its module list from a mounted manifest.
+                maps = {d["metadata"]["name"]: d for d in docs if d["kind"] == "ConfigMap"}
+                modules = maps[f"{values['name']}-modules"]["data"]
+                self.assertEqual(modules["ARKAA_COMPACT_MANIFEST"], "/etc/arkaa/compact/customer.yaml")
+                manifest = yaml.safe_load(maps[f"{values['name']}-manifest"]["data"]["customer.yaml"])
+                self.assertEqual(manifest["profile"], "compact")
+                self.assertEqual(manifest["runtimes"][0]["name"], "compact")
+                self.assertEqual(manifest["runtimes"][0]["modules"], values["modules"])
+                mounts = {m["name"]: m for m in container["volumeMounts"]}
+                self.assertEqual(mounts["manifest"]["mountPath"], "/etc/arkaa/compact")
+                self.assertTrue(mounts["manifest"]["readOnly"])
+                annotations = deployment["spec"]["template"]["metadata"]["annotations"]
+                self.assertRegex(annotations["checksum/config"], r"^[0-9a-f]{64}$")
+                refs = [e["secretRef"] for e in container["envFrom"] if "secretRef" in e]
+                self.assertIn({"name": "arkaa-compact-services", "optional": True}, refs)
+        finally:
+            shutil.rmtree(out)
+
+    @unittest.skipUnless(shutil.which("helm"), "helm not installed")
+    def test_trust_store_is_mounted_read_only_only_when_named(self):
+        # DEP-004: a cluster whose identity directory uses a private CA names a Secret with the
+        # trust store; without one the runtime keeps the JVM's default trust.
+        out = Path(tempfile.mkdtemp())
+        try:
+            self.assertEqual(render(ROOT / "customers" / "demo.yaml", out).returncode, 0)
+            values_file = sorted(out.glob("*.values.yaml"))[0]
+            values = yaml.safe_load(values_file.read_text())
+
+            def container(*extra):
+                rendered = subprocess.run(
+                    ["helm", "template", values["name"], str(CHART), "-f", str(values_file), *extra],
+                    check=True, capture_output=True, text=True,
+                ).stdout
+                deployment = next(
+                    d for d in yaml.safe_load_all(rendered) if d and d["kind"] == "Deployment"
+                )
+                spec = deployment["spec"]["template"]["spec"]
+                return spec, spec["containers"][0]
+
+            spec, plain = container()
+            self.assertNotIn("trust", {m["name"] for m in plain["volumeMounts"]})
+            spec, trusted = container("--set", "secrets.trust.name=arkaa-trust")
+            mounts = {m["name"]: m for m in trusted["volumeMounts"]}
+            self.assertEqual(mounts["trust"]["mountPath"], "/etc/arkaa/trust")
+            self.assertTrue(mounts["trust"]["readOnly"])
+            volumes = {v["name"]: v for v in spec["volumes"]}
+            self.assertEqual(volumes["trust"]["secret"]["secretName"], "arkaa-trust")
         finally:
             shutil.rmtree(out)
 
