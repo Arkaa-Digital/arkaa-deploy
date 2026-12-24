@@ -64,6 +64,15 @@ def sign_in(page, user=None):
     assert me.value.status == 200, f"GET /api/v1/me answered {me.value.status}"
 
 
+def open_in_app(page, path):
+    """Navigates inside the signed-in shell. A full page load would sign in again through the
+    identity provider, which returns to the home page and drops the session's facility."""
+    page.evaluate(
+        "path => { history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')); }",
+        "/" + path.lstrip("/"),
+    )
+
+
 def choose_facility(page):
     # A user with one facility goes straight in with it selected (SHL sign-in step 3); only a user
     # with several sees the "Choose a facility" page. Either way the facility name shows first.
@@ -77,7 +86,7 @@ def choose_facility(page):
 def add_facility(page):
     code = f"it{int(time.time()) % 100000}"
     name = f"Integration Clinic {code[2:]}"
-    page.goto(SHELL.rstrip("/") + "/admin/organisation")
+    open_in_app(page, "/admin/organisation")
     expect(page.get_by_role("heading", name="Organisation", level=1)).to_be_visible(timeout=TIMEOUT_MS)
     page.get_by_role("button", name="Add facility").first.click()
     page.get_by_label("Facility code").fill(code)

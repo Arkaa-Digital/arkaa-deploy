@@ -101,7 +101,8 @@ BEGIN
             ('0190a000-0000-7000-8000-0000000002b3', demo_tenant, 'PAT.PATIENT.EDIT', demo_user, demo_user),
             ('0190a000-0000-7000-8000-0000000002b4', demo_tenant, 'PAT.CARD.PRINT', demo_user, demo_user),
             ('0190a000-0000-7000-8000-0000000002b5', demo_tenant, 'TEN.FACILITY.MANAGE', demo_user, demo_user),
-            ('0190a000-0000-7000-8000-0000000002b6', demo_tenant, 'TEN.PROFILE.EDIT', demo_user, demo_user)
+            ('0190a000-0000-7000-8000-0000000002b6', demo_tenant, 'TEN.PROFILE.EDIT', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-0000000002b7', demo_tenant, 'TEN.ORG.VIEW', demo_user, demo_user)
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded permission_master';
     ELSE
@@ -113,11 +114,12 @@ BEGIN
         SELECT gen_random_uuid(), demo_tenant, r.id, p.id, demo_user, demo_user
         FROM auth_service.role_master r
         JOIN auth_service.permission_master p ON p.tenant_id = r.tenant_id
-        -- Front office registers patients; the tenant admin manages the organisation only.
+        -- Front office registers patients; the tenant admin manages the organisation only
+        -- (TEN.ORG.VIEW opens the Organisation screen; the service checks the manage permissions).
         WHERE r.tenant_id = demo_tenant
           AND ((r.code = 'FRONT_OFFICE'
                 AND p.code IN ('PAT.PATIENT.READ', 'PAT.PATIENT.CREATE', 'PAT.PATIENT.EDIT', 'PAT.CARD.PRINT'))
-            OR (r.code = 'TENANT_ADMIN' AND p.code IN ('TEN.FACILITY.MANAGE', 'TEN.PROFILE.EDIT')))
+            OR (r.code = 'TENANT_ADMIN' AND p.code IN ('TEN.ORG.VIEW', 'TEN.FACILITY.MANAGE', 'TEN.PROFILE.EDIT')))
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded role_permission_map';
     ELSE
