@@ -189,7 +189,7 @@ def main(out):
     if patient is None:
         print(
             "::warning title=Integration smoke::Patient registration not checked yet: the Patients "
-            f"screen is not open to {REGISTRAR} (no facility, or PAT.REG.VIEW not granted); "
+            f"screen is not open to {REGISTRAR} (no facility, or PAT.PATIENT.READ not granted); "
             "DEP-004 stays open for it"
         )
     elif not patient.wired:
