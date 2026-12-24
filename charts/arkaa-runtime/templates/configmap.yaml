@@ -23,6 +23,7 @@ data:
   customer.yaml: |
     profile: compact
     runtimes:
-      - name: {{ .Values.name }}
+      # The platform reads only the runtime named compact (CompactManifest).
+      - name: compact
         modules: [{{ join ", " .Values.modules }}]
 {{- end }}

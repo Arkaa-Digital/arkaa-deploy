@@ -111,6 +111,7 @@ class ChartSource(unittest.TestCase):
                 self.assertEqual(modules["ARKAA_COMPACT_MANIFEST"], "/etc/arkaa/compact/customer.yaml")
                 manifest = yaml.safe_load(maps[f"{values['name']}-manifest"]["data"]["customer.yaml"])
                 self.assertEqual(manifest["profile"], "compact")
+                self.assertEqual(manifest["runtimes"][0]["name"], "compact")
                 self.assertEqual(manifest["runtimes"][0]["modules"], values["modules"])
                 mounts = {m["name"]: m for m in container["volumeMounts"]}
                 self.assertEqual(mounts["manifest"]["mountPath"], "/etc/arkaa/compact")
