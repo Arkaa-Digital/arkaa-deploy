@@ -2,10 +2,12 @@
 
 import copy
 import json
+import re
 import unittest
 from pathlib import Path
 
 REALM = Path(__file__).resolve().parents[1] / "compose/keycloak/arkaa-dev-realm.json"
+SEED = Path(__file__).resolve().parents[1] / "compose/demo/seed.sql"
 WEB_ORIGIN = "http://localhost:4200"
 
 
@@ -83,6 +85,26 @@ TENANT_ADMIN_PERMISSIONS = (
     "ADMIN.IDENTITY.READ",
     "ADMIN.IDENTITY.MANAGE",
 )
+
+
+def seed_grants(role):
+    """Permission codes the demo seed grants a role, read from its explicit IN list."""
+    text = SEED.read_text()
+    match = re.search(r"r\.code = '%s'\s+AND p\.code IN \(([^)]*)\)" % role, text)
+    if not match:
+        return None
+    return tuple(re.findall(r"'([A-Z0-9_.]+)'", match.group(1)))
+
+
+class SeedTest(unittest.TestCase):
+    def test_seed_grants_the_realm_lists_by_name(self):
+        self.assertEqual(sorted(seed_grants("TENANT_ADMIN")), sorted(TENANT_ADMIN_PERMISSIONS))
+        self.assertEqual(
+            sorted(seed_grants("FRONT_OFFICE")),
+            sorted(("PAT.PATIENT.READ", "PAT.PATIENT.CREATE", "PAT.PATIENT.EDIT", "PAT.CARD.PRINT")),
+        )
+        # No pattern grant: a permission added later reaches nobody until it is listed.
+        self.assertNotIn("NOT LIKE", SEED.read_text())
 
 
 class WebClientTest(unittest.TestCase):
