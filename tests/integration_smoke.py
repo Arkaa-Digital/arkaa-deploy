@@ -93,7 +93,7 @@ def add_facility(page):
 
 def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     """PAT-S01: register a patient. Returns None when the Patients screen is not deployed yet,
-    or the user lacks PAT.REG.VIEW (the route then does not match and the shell shows no heading).
+    or the user lacks PAT.PATIENT.READ (the route then does not match and the shell shows no heading).
 
     With the patient service wired (CORE-019) the check is: POST /api/v1/patients answers 2xx with
     the new id and UHID, the record reads back on Patient details (an authorised path), and it is

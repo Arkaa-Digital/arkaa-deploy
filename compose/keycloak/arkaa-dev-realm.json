@@ -138,7 +138,7 @@
     { "username": "nurse", "enabled": true, "email": "nurse@example.test", "firstName": "Dev", "lastName": "nurse",
       "credentials": [{"type":"password","userLabel":"demo password","secretData":"{\"value\":\"jOHXYPcYiePNijVcfPzEQx2EG1DT0/1MD6qsj0MjXgK3+lGXp5hvCzU+agdDS5MKiz9vbcx88LXNXmKYH6+04w==\",\"salt\":\"VGO8CWifmHRoSVyHNdoDHA==\",\"additionalParameters\":{}}","credentialData":"{\"hashIterations\":210000,\"algorithm\":\"pbkdf2-sha512\",\"additionalParameters\":{}}"}],
       "groups": ["/test-tenant"], "realmRoles": ["nurse"] },
-    { "username": "front-office", "enabled": true, "email": "front-office@example.test", "firstName": "Dev", "lastName": "front-office",
+    { "id": "0190a000-0000-7000-8000-0000000000f1", "username": "front-office", "enabled": true, "email": "front-office@example.test", "firstName": "Dev", "lastName": "front-office",
       "credentials": [{"type":"password","userLabel":"demo password","secretData":"{\"value\":\"eQeH5B4FbrThQY7LogYZBAetVNYHV8sbZ37VnXmLXgAvfu0t8PHcw52ak1Hkfj6yTJOfvC/aNrSBj/mTdDc3XA==\",\"salt\":\"BeliN7927uHlZXibl+dz9Q==\",\"additionalParameters\":{}}","credentialData":"{\"hashIterations\":210000,\"algorithm\":\"pbkdf2-sha512\",\"additionalParameters\":{}}"}],
       "groups": ["/test-tenant"], "realmRoles": ["front-office"] },
     { "username": "cashier", "enabled": true, "email": "cashier@example.test", "firstName": "Dev", "lastName": "cashier",
