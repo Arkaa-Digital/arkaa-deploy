@@ -75,7 +75,9 @@ Integration workflow: the runtime and web charts on a kind cluster, Keycloak rea
 address from the browser and the pods, the service migrations applied from the platform checkout
 (the compact runtime does not run them itself yet), then sign-in, facility choice and adding a
 facility in the browser. The runtime chart probes its HTTP port, because the platform answers
-401 on every path without a token. The smoke then opens Patients and registers a patient with a
+401 on every path without a token. The smoke then signs in again as `front-office` (in its own
+browser context; `ARKAA_SMOKE_REGISTRAR` overrides it), because the tenant admin has no patient
+permissions, and opens Patients and registers a patient with a
 unique mobile: POST /api/v1/patients answers 2xx with the id and UHID, the record reads back on
 Patient details, and it is not listed in the directory, because CORE-019 gives a new record
 UNKNOWN disclosure status until it is classified. While the Patients
