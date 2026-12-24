@@ -89,3 +89,5 @@ DEP-017 gives the demo `tenant-admin` every administration permission built so f
 settings, masters, number series, workflows, identity settings) in the realm and the demo seed, so
 each built screen can be opened in the demo; `front-office` keeps the patient permissions only.
 Apply it to an existing demo with `reset`.
+The tenant administrator's grant list sits on the `tenant-admin` user, not on its group: Keycloak keeps
+a group attribute in 255 characters and refuses the realm import above that (`tests/realm.py` checks it).

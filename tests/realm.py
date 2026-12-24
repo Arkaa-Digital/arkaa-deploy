@@ -169,12 +169,25 @@ class WebClientTest(unittest.TestCase):
         }
         for user in self.realm["users"]:
             granted = [groups[g] for g in user.get("groups", []) if g in groups]
+            own = user.get("attributes", {}).get("permissions")
             if user["username"] not in expected:
                 self.assertEqual(granted, [], f"{user['username']} must carry no permissions")
+                self.assertIsNone(own, f"{user['username']} must carry no permissions")
                 continue
             self.assertEqual(len(granted), 1, user["username"])
             self.assertEqual(granted[0]["facility_id"], ["0190a000-0000-7000-8000-000000000001"])
-            self.assertEqual(json.loads(granted[0]["permissions"][0]), expected[user["username"]])
+            # The token mapper reads the user's own attribute before the group's; a grant list
+            # longer than a group attribute can hold lives on the user (see the limit test below).
+            source = own if own is not None else granted[0].get("permissions")
+            self.assertEqual(json.loads(source[0]), expected[user["username"]])
+
+    def test_group_attributes_fit_the_identity_store(self):
+        # Keycloak stores a group attribute value in 255 characters and refuses the whole realm
+        # import when one is longer, so the stack does not start.
+        for group in self.realm["groups"][0].get("subGroups", []):
+            for name, values in group.get("attributes", {}).items():
+                for value in values:
+                    self.assertLessEqual(len(value), 255, f"{group['name']}.{name}")
 
     def test_requires_exactly_one_web_client(self):
         realm = copy.deepcopy(self.realm)
