@@ -7,3 +7,22 @@ metadata:
 data:
   ARKAA_MODULES: {{ join "," .Values.modules | quote }}
   ARKAA_PROFILE: {{ .Values.profile | quote }}
+  {{- if eq .Values.profile "compact" }}
+  # The compact runtime hosts only the services of the modules below (CORE-040, DEP-004).
+  ARKAA_COMPACT_MANIFEST: /etc/arkaa/customer.yaml
+  {{- end }}
+{{- if eq .Values.profile "compact" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.name }}-manifest
+  labels:
+    {{- include "arkaa-runtime.labels" . | nindent 4 }}
+data:
+  customer.yaml: |
+    profile: compact
+    runtimes:
+      - name: {{ .Values.name }}
+        modules: [{{ join ", " .Values.modules }}]
+{{- end }}

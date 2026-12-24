@@ -35,6 +35,10 @@ spec:
                 name: {{ .Values.secrets.database.name }}
             - secretRef:
                 name: {{ .Values.secrets.identity.name }}
+            # Per-service database accounts and patient identifier keys of the compact runtime.
+            - secretRef:
+                name: {{ .Values.secrets.services.name }}
+                optional: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -47,5 +51,12 @@ spec:
             {{- toYaml .Values.probes.readiness | nindent 12 }}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
+            {{- if eq .Values.profile "compact" }}
+            - {name: manifest, mountPath: /etc/arkaa, readOnly: true}
+            {{- end }}
       volumes:
         - {name: tmp, emptyDir: {}}
+        {{- if eq .Values.profile "compact" }}
+        - name: manifest
+          configMap: {name: {{ .Values.name }}-manifest}
+        {{- end }}
