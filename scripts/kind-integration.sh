@@ -116,8 +116,11 @@ for values in "$STATE"/render/*.values.yaml; do
   RUNTIMES+=("$name")
   helm upgrade --install "$name" charts/arkaa-runtime -n "$NS" -f "$values" --set image=arkaa-platform:demo
 done
+# The smoke path runs on the live services: facility selection (auth), facilities (organisation)
+# and patient registration (patients); other screens keep their in-memory adapters here.
 helm upgrade --install arkaa-web charts/arkaa-web -n "$NS" -f "$STATE/render/web/shell.values.yaml" \
-  --set image=arkaa-web:demo --set config.authority="$REALM" --set config.apiBaseUrl=/api/
+  --set image=arkaa-web:demo --set config.authority="$REALM" --set config.apiBaseUrl=/api/ \
+  --set-json 'config.liveApis=["auth","organisation","patients"]'
 
 for name in "${RUNTIMES[@]}" arkaa-web; do
   if ! kubectl -n "$NS" rollout status "deployment/$name" --timeout=420s; then
