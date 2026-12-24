@@ -93,7 +93,7 @@ def add_facility(page):
 
 def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     """PAT-S01: register a patient. Returns None when the Patients screen is not deployed yet,
-    or the user lacks PAT.REG.VIEW (the route then does not match and the shell shows no heading).
+    or the user lacks PAT.PATIENT.READ (the route then does not match and the shell shows no heading).
 
     With the patient service wired (CORE-019) the check is: POST /api/v1/patients answers 2xx with
     the new id and UHID, the record reads back on Patient details (an authorised path), and it is
@@ -189,7 +189,7 @@ def main(out):
     if patient is None:
         print(
             "::warning title=Integration smoke::Patient registration not checked yet: the Patients "
-            f"screen is not open to {REGISTRAR} (no facility, or PAT.REG.VIEW not granted); "
+            f"screen is not open to {REGISTRAR} (no facility, or PAT.PATIENT.READ not granted); "
             "DEP-004 stays open for it"
         )
     elif not patient.wired:

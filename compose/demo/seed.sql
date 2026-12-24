@@ -55,5 +55,64 @@ BEGIN
     ELSE
         RAISE NOTICE 'skipped number_series_master: not in this platform build yet';
     END IF;
+
+    -- DEP-004: front office registers patients at Demo Hospital only. The patient codes follow the
+    -- Phase 1 spec; no other role, and never the tenant admin, gets them here.
+    PERFORM pg_catalog.set_config('app.tenant_id', demo_tenant::text, true);
+    IF to_regclass('auth_service.user_master') IS NOT NULL THEN
+        INSERT INTO auth_service.user_master (id, tenant_id, identity_subject, enabled, created_by, updated_by)
+        VALUES ('0190a000-0000-7000-8000-0000000002f1', demo_tenant, '0190a000-0000-7000-8000-0000000000f1', true, demo_user, demo_user)
+        ON CONFLICT DO NOTHING;
+        RAISE NOTICE 'seeded user_master';
+    ELSE
+        RAISE NOTICE 'skipped user_master: not in this platform build yet';
+    END IF;
+
+    IF to_regclass('auth_service.role_master') IS NOT NULL THEN
+        INSERT INTO auth_service.role_master (id, tenant_id, code, created_by, updated_by)
+        VALUES ('0190a000-0000-7000-8000-0000000002a1', demo_tenant, 'FRONT_OFFICE', demo_user, demo_user)
+        ON CONFLICT DO NOTHING;
+        RAISE NOTICE 'seeded role_master';
+    ELSE
+        RAISE NOTICE 'skipped role_master: not in this platform build yet';
+    END IF;
+
+    IF to_regclass('auth_service.permission_master') IS NOT NULL THEN
+        INSERT INTO auth_service.permission_master (id, tenant_id, code, created_by, updated_by)
+        VALUES
+            ('0190a000-0000-7000-8000-0000000002b1', demo_tenant, 'PAT.PATIENT.READ', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-0000000002b2', demo_tenant, 'PAT.PATIENT.CREATE', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-0000000002b3', demo_tenant, 'PAT.PATIENT.EDIT', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-0000000002b4', demo_tenant, 'PAT.CARD.PRINT', demo_user, demo_user)
+        ON CONFLICT DO NOTHING;
+        RAISE NOTICE 'seeded permission_master';
+    ELSE
+        RAISE NOTICE 'skipped permission_master: not in this platform build yet';
+    END IF;
+
+    IF to_regclass('auth_service.role_permission_map') IS NOT NULL THEN
+        INSERT INTO auth_service.role_permission_map (id, tenant_id, role_id, permission_id, created_by, updated_by)
+        SELECT gen_random_uuid(), demo_tenant, r.id, p.id, demo_user, demo_user
+        FROM auth_service.role_master r
+        JOIN auth_service.permission_master p ON p.tenant_id = r.tenant_id
+        WHERE r.tenant_id = demo_tenant AND r.code = 'FRONT_OFFICE'
+          AND p.code IN ('PAT.PATIENT.READ', 'PAT.PATIENT.CREATE', 'PAT.PATIENT.EDIT', 'PAT.CARD.PRINT')
+        ON CONFLICT DO NOTHING;
+        RAISE NOTICE 'seeded role_permission_map';
+    ELSE
+        RAISE NOTICE 'skipped role_permission_map: not in this platform build yet';
+    END IF;
+
+    IF to_regclass('auth_service.user_role_map') IS NOT NULL THEN
+        INSERT INTO auth_service.user_role_map (id, tenant_id, facility_id, user_id, role_id, created_by, updated_by)
+        SELECT '0190a000-0000-7000-8000-0000000002d1', demo_tenant, '0190a000-0000-7000-8000-000000000001', u.id, r.id, demo_user, demo_user
+        FROM auth_service.user_master u
+        JOIN auth_service.role_master r ON r.tenant_id = u.tenant_id AND r.code = 'FRONT_OFFICE'
+        WHERE u.tenant_id = demo_tenant AND u.identity_subject = '0190a000-0000-7000-8000-0000000000f1'
+        ON CONFLICT DO NOTHING;
+        RAISE NOTICE 'seeded user_role_map';
+    ELSE
+        RAISE NOTICE 'skipped user_role_map: not in this platform build yet';
+    END IF;
 END
 $seed$;
