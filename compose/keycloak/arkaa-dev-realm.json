@@ -60,7 +60,7 @@
           "name": "demo-hospital-tenant-admin",
           "attributes": {
             "facility_id": ["0190a000-0000-7000-8000-000000000001"],
-            "permissions": ["{\"TEN.ORG.VIEW\":\"TENANT\",\"TEN.FACILITY.MANAGE\":\"TENANT\",\"TEN.PROFILE.EDIT\":\"TENANT\"}"]
+            "permissions": ["{\"TEN.ORG.VIEW\":\"TENANT\",\"TEN.FACILITY.MANAGE\":\"TENANT\",\"TEN.PROFILE.EDIT\":\"TENANT\",\"TEN.S03.VIEW\":\"TENANT\",\"TEN.S04.VIEW\":\"TENANT\",\"IAM.USER.VIEW\":\"TENANT\",\"IAM.USER.CREATE\":\"TENANT\",\"IAM.USER.EDIT\":\"TENANT\",\"IAM.ROLE.VIEW\":\"TENANT\",\"IAM.ROLE.EDIT\":\"TENANT\",\"CFG.SETTINGS.VIEW\":\"TENANT\",\"CFG.SETTINGS.EDIT\":\"TENANT\",\"CFG.NUM.VIEW\":\"TENANT\",\"CFG.NUM.EDIT\":\"TENANT\",\"MDM.MASTER.VIEW\":\"TENANT\",\"MDM.MASTER.EDIT\":\"TENANT\",\"HUB.WORKFLOW.VIEW\":\"TENANT\",\"HUB.EDITOR.EDIT\":\"TENANT\",\"HUB.PIPELINE.PUBLISH\":\"TENANT\",\"HUB.PIPELINE.RUN\":\"TENANT\",\"HUB.S03.VIEW\":\"TENANT\",\"HUB.S04.VIEW\":\"TENANT\",\"ADMIN.IDENTITY.READ\":\"TENANT\",\"ADMIN.IDENTITY.MANAGE\":\"TENANT\"}"]
           }
         },
         {

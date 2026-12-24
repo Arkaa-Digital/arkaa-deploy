@@ -57,6 +57,34 @@ def web_client_errors(realm):
     return errors
 
 
+TENANT_ADMIN_PERMISSIONS = (
+    "TEN.ORG.VIEW",
+    "TEN.FACILITY.MANAGE",
+    "TEN.PROFILE.EDIT",
+    "TEN.S03.VIEW",
+    "TEN.S04.VIEW",
+    "IAM.USER.VIEW",
+    "IAM.USER.CREATE",
+    "IAM.USER.EDIT",
+    "IAM.ROLE.VIEW",
+    "IAM.ROLE.EDIT",
+    "CFG.SETTINGS.VIEW",
+    "CFG.SETTINGS.EDIT",
+    "CFG.NUM.VIEW",
+    "CFG.NUM.EDIT",
+    "MDM.MASTER.VIEW",
+    "MDM.MASTER.EDIT",
+    "HUB.WORKFLOW.VIEW",
+    "HUB.EDITOR.EDIT",
+    "HUB.PIPELINE.PUBLISH",
+    "HUB.PIPELINE.RUN",
+    "HUB.S03.VIEW",
+    "HUB.S04.VIEW",
+    "ADMIN.IDENTITY.READ",
+    "ADMIN.IDENTITY.MANAGE",
+)
+
+
 class WebClientTest(unittest.TestCase):
     def setUp(self):
         self.realm = json.loads(REALM.read_text())
@@ -123,16 +151,15 @@ class WebClientTest(unittest.TestCase):
             self.assertEqual(mappers[name]["id.token.claim"], "false")
 
     def test_grants_follow_the_demo_seed_and_least_privilege(self):
+        # The tenant administrator reaches every administration screen built so far (organisation,
+        # users and roles, settings, masters, number series, workflows, security); front office
+        # keeps the patient permissions only. Keep this list equal to compose/demo/seed.sql.
         groups = {
             f"/test-tenant/{g['name']}": g["attributes"]
             for g in self.realm["groups"][0].get("subGroups", [])
         }
         expected = {
-            "tenant-admin": {
-                "TEN.ORG.VIEW": "TENANT",
-                "TEN.FACILITY.MANAGE": "TENANT",
-                "TEN.PROFILE.EDIT": "TENANT",
-            },
+            "tenant-admin": {code: "TENANT" for code in TENANT_ADMIN_PERMISSIONS},
             "front-office": {
                 "PAT.PATIENT.READ": "FACILITY",
                 "PAT.PATIENT.CREATE": "FACILITY",

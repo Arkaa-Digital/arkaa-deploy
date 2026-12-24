@@ -84,3 +84,8 @@ UNKNOWN disclosure status until it is classified. While the Patients
 screen is not on arkaa-web main (WEB-007), or still registers in memory without the patient
 service (CORE-019), the run passes with a warning. `tests/integration_smoke_test.py` checks the
 step against stub pages before the cluster starts.
+
+DEP-017 gives the demo `tenant-admin` every administration permission built so far (users and roles,
+settings, masters, number series, workflows, identity settings) in the realm and the demo seed, so
+each built screen can be opened in the demo; `front-office` keeps the patient permissions only.
+Apply it to an existing demo with `reset`.

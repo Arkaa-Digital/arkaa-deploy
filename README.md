@@ -31,7 +31,8 @@ Keycloak imports `arkaa-dev` on first startup. Its `test-tenant` group supplies
 tenant ID `00000000-0000-4000-8000-000000000001`. Each seeded username matches
 its realm role, for example `doctor`, `tenant-admin`, or `patient`. Web shell access tokens also carry
 `facility_id` and a `permissions` map, which the platform services require: only `tenant-admin`
-(organisation permissions, tenant-wide) and `front-office` (patient permissions, Demo Hospital)
+(every administration permission built so far, tenant-wide: organisation, users and roles, settings,
+masters, number series, workflows, security) and `front-office` (patient permissions, Demo Hospital)
 have them, through the `demo-hospital-*` subgroups, matching the demo seed. All seeded users
 have the dummy password `dev-only-password` (imported as a stored hash, so it predates the password
 rules below). The public `arkaa-dev` client accepts
@@ -115,9 +116,9 @@ Prerequisites: Docker Desktop (on Windows with the WSL 2 engine) and Git. Nothin
    9000, 9001, 6379, 1025, 8025, 4200) are free. If one is taken, it names the port and the `.env`
    setting to change, for example `POSTGRES_PORT=15432`, and stops without building.
 
-3. Open http://localhost:4200 and sign in as `tenant-admin` with password `dev-only-password`. Only
-   `tenant-admin` has a demo session for now: the other realm users sign in but `GET /api/v1/me`
-   answers 403 until the identity work (CORE-007, WEB-005) gives them one.
+3. Open http://localhost:4200 and sign in with password `dev-only-password` as `tenant-admin`
+   (administration and workflows, under the gear icon) or `front-office` (Patients). The other realm
+   users sign in but have no workspace yet.
 
 `up` then loads the synthetic demo data in `compose/demo/seed.sql`: tenant `Demo Tenant`, two
 facilities (`Demo Hospital`, `Demo Clinic`) and their number series. It seeds each table only when the
