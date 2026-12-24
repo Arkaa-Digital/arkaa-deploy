@@ -135,7 +135,8 @@ def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
 
     field("textbox", "First name").fill(first)
     field("textbox", "Last name").fill(last)
-    field("textbox", "Age").fill("40")
+    # The live drawer saves the date of birth, not an age (WEB-029).
+    field("textbox", "Date of birth").fill("1986-01-15")
     field("combobox", "Gender").select_option(label="Male")
     field("textbox", "Primary mobile").fill(unique_mobile())
     form.get_by_role("button", name="Register patient").click()

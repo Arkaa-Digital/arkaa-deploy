@@ -28,6 +28,7 @@ PATIENTS_PAGE = """<!doctype html><html><body>
   <form id="f">
     <label for="fn">First name *</label><input id="fn">
     <label for="ln">Last name</label><input id="ln">
+    <label for="dob">Date of birth</label><input id="dob" type="date">
     <label for="age">Age</label><input id="age">
     <label for="vt">Village or town</label><input id="vt">
     <label for="g">Gender *</label>
@@ -45,7 +46,7 @@ PATIENTS_PAGE = """<!doctype html><html><body>
   document.getElementById('f').onsubmit = async (e) => {
     e.preventDefault();
     const v = (id) => document.getElementById(id).value;
-    if (!v('fn') || !v('g') || !/^\\d{10}$/.test(v('m')) || !v('age')) return;
+    if (!v('fn') || !v('g') || !/^\\d{10}$/.test(v('m')) || !v('dob')) return;
     let uhid = 'UHID-MEM';
     if (WIRED) {
       const r = await fetch('/api/v1/patients', {
