@@ -76,7 +76,7 @@ class ChartSource(unittest.TestCase):
                 self.assertNotIn("kind: Secret", text)
                 self.assertNotRegex(text.lower(), r"password\s*:")
         values = yaml.safe_load((CHART / "values.yaml").read_text())
-        self.assertEqual(set(values["secrets"]), {"database", "identity", "migration", "services"})
+        self.assertEqual(set(values["secrets"]), {"database", "identity", "migration", "services", "trust"})
         for ref in values["secrets"].values():
             self.assertEqual(set(ref), {"name"})
 
