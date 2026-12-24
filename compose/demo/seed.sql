@@ -100,16 +100,11 @@ BEGIN
         SELECT gen_random_uuid(), demo_tenant, r.id, p.id, demo_user, demo_user
         FROM auth_service.role_master r
         JOIN auth_service.permission_master p ON p.tenant_id = r.tenant_id
-        WHERE r.tenant_id = demo_tenant AND r.code = 'FRONT_OFFICE'
-          AND p.code IN ('PAT.PATIENT.READ', 'PAT.PATIENT.CREATE', 'PAT.PATIENT.EDIT', 'PAT.CARD.PRINT')
-        ON CONFLICT DO NOTHING;
-        -- The tenant admin manages the organisation only; never patient permissions.
-        INSERT INTO auth_service.role_permission_map (id, tenant_id, role_id, permission_id, created_by, updated_by)
-        SELECT gen_random_uuid(), demo_tenant, r.id, p.id, demo_user, demo_user
-        FROM auth_service.role_master r
-        JOIN auth_service.permission_master p ON p.tenant_id = r.tenant_id
-        WHERE r.tenant_id = demo_tenant AND r.code = 'TENANT_ADMIN'
-          AND p.code IN ('TEN.FACILITY.MANAGE', 'TEN.PROFILE.EDIT')
+        -- Front office registers patients; the tenant admin manages the organisation only.
+        WHERE r.tenant_id = demo_tenant
+          AND ((r.code = 'FRONT_OFFICE'
+                AND p.code IN ('PAT.PATIENT.READ', 'PAT.PATIENT.CREATE', 'PAT.PATIENT.EDIT', 'PAT.CARD.PRINT'))
+            OR (r.code = 'TENANT_ADMIN' AND p.code IN ('TEN.FACILITY.MANAGE', 'TEN.PROFILE.EDIT')))
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded role_permission_map';
     ELSE
@@ -118,16 +113,12 @@ BEGIN
 
     IF to_regclass('auth_service.user_role_map') IS NOT NULL THEN
         INSERT INTO auth_service.user_role_map (id, tenant_id, facility_id, user_id, role_id, created_by, updated_by)
-        SELECT '0190a000-0000-7000-8000-0000000002d1', demo_tenant, '0190a000-0000-7000-8000-000000000001', u.id, r.id, demo_user, demo_user
-        FROM auth_service.user_master u
-        JOIN auth_service.role_master r ON r.tenant_id = u.tenant_id AND r.code = 'FRONT_OFFICE'
-        WHERE u.tenant_id = demo_tenant AND u.identity_subject = '0190a000-0000-7000-8000-0000000000f1'
-        ON CONFLICT DO NOTHING;
-        INSERT INTO auth_service.user_role_map (id, tenant_id, facility_id, user_id, role_id, created_by, updated_by)
-        SELECT '0190a000-0000-7000-8000-0000000002d0', demo_tenant, '0190a000-0000-7000-8000-000000000001', u.id, r.id, demo_user, demo_user
-        FROM auth_service.user_master u
-        JOIN auth_service.role_master r ON r.tenant_id = u.tenant_id AND r.code = 'TENANT_ADMIN'
-        WHERE u.tenant_id = demo_tenant AND u.identity_subject = '0190a000-0000-7000-8000-0000000000d1'
+        SELECT g.id, demo_tenant, '0190a000-0000-7000-8000-000000000001', u.id, r.id, demo_user, demo_user
+        FROM (VALUES ('0190a000-0000-7000-8000-0000000002d1'::uuid, '0190a000-0000-7000-8000-0000000000f1', 'FRONT_OFFICE'),
+                     ('0190a000-0000-7000-8000-0000000002d0'::uuid, '0190a000-0000-7000-8000-0000000000d1', 'TENANT_ADMIN'))
+             AS g (id, subject, role_code)
+        JOIN auth_service.user_master u ON u.tenant_id = demo_tenant AND u.identity_subject::text = g.subject
+        JOIN auth_service.role_master r ON r.tenant_id = u.tenant_id AND r.code = g.role_code
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded user_role_map';
     ELSE
