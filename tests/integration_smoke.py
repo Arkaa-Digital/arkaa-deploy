@@ -158,9 +158,10 @@ def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     return Registered(name=name, wired=True)
 
 
-def register_as_front_office(browser):
+def register_as_front_office(browser, out):
     """Signs in as the registrar in a fresh context and registers a patient. Returns None, as
-    register_patient does, when the registrar cannot sign in or reach a facility yet."""
+    register_patient does, when the registrar cannot sign in or reach a facility yet. On a failure
+    the registrar's own page is kept (screenshot and accessibility snapshot), not the admin's."""
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     try:
         page = context.new_page()
@@ -170,7 +171,12 @@ def register_as_front_office(browser):
         except (PlaywrightTimeout, AssertionError) as missing:
             print(f"Integration smoke: {REGISTRAR} could not sign in to a facility: {missing}")
             return None
-        return register_patient(page)
+        try:
+            return register_patient(page)
+        except Exception:
+            page.screenshot(path=str(out / "failed-register-patient-front-office.png"), full_page=True)
+            print(page.locator("body").aria_snapshot(), file=sys.stderr)
+            raise
     finally:
         context.close()
 
@@ -188,7 +194,7 @@ def main(out):
             step = "add facility"
             name = add_facility(page)
             step = "register patient"
-            patient = register_as_front_office(browser)
+            patient = register_as_front_office(browser, out)
         except Exception:
             page.screenshot(path=str(out / f"failed-{step.replace(' ', '-')}.png"), full_page=True)
             print(f"Integration smoke failed at: {step}", file=sys.stderr)
