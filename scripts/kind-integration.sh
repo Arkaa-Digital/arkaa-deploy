@@ -94,6 +94,20 @@ kubectl -n "$NS" create secret generic arkaa-identity --dry-run=client -o yaml \
   --from-literal=SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI="http://$KC_IP:8080/realms/arkaa-dev/protocol/openid-connect/certs" \
   --from-literal=ARKAA_SESSION_PREVIEW_USER="$(sed -n 's/^ *ARKAA_SESSION_PREVIEW_USER: *//p' compose/dev.yml | head -n 1)" \
   | kubectl apply -f -
+# The compact runtime starts each service of the manifest with its own database settings and gives
+# the patient identifier keys to the patient service only (CORE-040). This throw-away cluster uses
+# the dev account for every service and fresh synthetic keys on each run.
+services=()
+for service in AUTH ORGANISATION CONFIGURATION WORKFLOW PATIENT; do
+  services+=(--from-literal="ARKAA_COMPACT_SERVICES_${service}_URL=jdbc:postgresql://$PG_IP:5432/arkaa"
+    --from-literal="ARKAA_COMPACT_SERVICES_${service}_USERNAME=$DB_USER"
+    --from-literal="ARKAA_COMPACT_SERVICES_${service}_PASSWORD=$DB_PASSWORD")
+done
+kubectl -n "$NS" create secret generic arkaa-compact-services --dry-run=client -o yaml "${services[@]}" \
+  --from-literal=ARKAA_PATIENT_KEY_VERSION=it \
+  --from-literal=ARKAA_PATIENT_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+  --from-literal=ARKAA_PATIENT_SEARCH_KEY="$(openssl rand -base64 32)" \
+  | kubectl apply -f -
 
 echo "Installing the runtime and web charts"
 RUNTIMES=()
@@ -117,7 +131,7 @@ done
 # so this throw-away cluster applies them from the platform checkout before the seed. Remove this
 # step once the runtime migrates its own schemas.
 PLATFORM_DIR=$(cd compose && cd "${PLATFORM_SRC:-../../arkaa-platform}" && pwd)
-for schema in configuration_service organisation_service auth_service workflow_service; do
+for schema in configuration_service organisation_service auth_service workflow_service patient_service; do
   sql=$(find "$PLATFORM_DIR/services" -path "*/src/main/resources/db/migration/$schema" -type d | head -n 1)
   [ -n "$sql" ] || continue
   echo "Migrating $schema"
