@@ -136,6 +136,10 @@ done
 # so this throw-away cluster applies them from the platform checkout before the seed. Remove this
 # step once the runtime migrates its own schemas.
 PLATFORM_DIR=$(cd compose && cd "${PLATFORM_SRC:-../../arkaa-platform}" && pwd)
+# Service migrations grant to the service application roles; create those roles first, since
+# this cluster connects every service with the dev account.
+"${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d arkaa -c \
+  "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'patient_service_app') THEN CREATE ROLE patient_service_app NOLOGIN; END IF; END \$\$;"
 for schema in configuration_service organisation_service auth_service workflow_service patient_service; do
   sql=$(find "$PLATFORM_DIR/services" -path "*/src/main/resources/db/migration/$schema" -type d | head -n 1)
   [ -n "$sql" ] || continue
