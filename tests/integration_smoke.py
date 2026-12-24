@@ -126,13 +126,18 @@ def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     first, last = "Smoke", unique_surname()
     name = f"{first} {last}"
     page.get_by_role("button", name="Register patient").first.click()
-    # Fields by their accessible names: the required marker sits inside the label element.
+    # Fields by accessible name prefix: a required marker may or may not be part of the name.
     form = page.get_by_role("dialog", name="Register patient")
-    form.get_by_role("textbox", name="First name", exact=True).fill(first)
-    form.get_by_role("textbox", name="Last name", exact=True).fill(last)
-    form.get_by_role("textbox", name="Age", exact=True).fill("40")
-    form.get_by_role("combobox", name="Gender", exact=True).select_option(label="Male")
-    form.get_by_role("textbox", name="Primary mobile", exact=True).fill(unique_mobile())
+    form.wait_for(state="visible", timeout=wait_ms)
+
+    def field(role, label):
+        return form.get_by_role(role, name=re.compile(rf"^{label}\b")).first
+
+    field("textbox", "First name").fill(first)
+    field("textbox", "Last name").fill(last)
+    field("textbox", "Age").fill("40")
+    field("combobox", "Gender").select_option(label="Male")
+    field("textbox", "Primary mobile").fill(unique_mobile())
     form.get_by_role("button", name="Register patient").click()
     expect(page.get_by_text(re.compile(rf"^{first} registered with UHID \S+"))).to_be_visible(
         timeout=wait_ms
