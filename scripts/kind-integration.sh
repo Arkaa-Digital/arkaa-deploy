@@ -96,7 +96,8 @@ kubectl -n "$NS" create secret generic arkaa-identity --dry-run=client -o yaml \
   | kubectl apply -f -
 # The compact runtime starts each service of the manifest with its own database settings and gives
 # the patient identifier keys to the patient service only (CORE-040). This throw-away cluster uses
-# the dev account for every service and fresh synthetic keys on each run.
+# the dev account for every service and fresh synthetic keys (facility token signing key of the auth
+# service, patient identifier keys) on each run.
 services=()
 for service in AUTH ORGANISATION CONFIGURATION WORKFLOW PATIENT; do
   services+=(--from-literal="ARKAA_COMPACT_SERVICES_${service}_URL=jdbc:postgresql://$PG_IP:5432/arkaa"
@@ -104,6 +105,7 @@ for service in AUTH ORGANISATION CONFIGURATION WORKFLOW PATIENT; do
     --from-literal="ARKAA_COMPACT_SERVICES_${service}_PASSWORD=$DB_PASSWORD")
 done
 kubectl -n "$NS" create secret generic arkaa-compact-services --dry-run=client -o yaml "${services[@]}" \
+  --from-literal=ARKAA_AUTH_FACILITY_KEY="$(openssl rand -base64 32)" \
   --from-literal=ARKAA_PATIENT_KEY_VERSION=it \
   --from-literal=ARKAA_PATIENT_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=ARKAA_PATIENT_SEARCH_KEY="$(openssl rand -base64 32)" \

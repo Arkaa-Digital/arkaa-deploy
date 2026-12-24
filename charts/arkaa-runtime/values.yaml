@@ -28,7 +28,8 @@ secrets:
   database: {name: arkaa-database}
   identity: {name: arkaa-identity}
   migration: {name: arkaa-migration-db}
-  # ARKAA_COMPACT_SERVICES_<SERVICE>_URL/_USERNAME/_PASSWORD and ARKAA_PATIENT_* keys.
+  # ARKAA_COMPACT_SERVICES_<SERVICE>_URL/_USERNAME/_PASSWORD, ARKAA_AUTH_FACILITY_KEY
+  # and ARKAA_PATIENT_* keys.
   services: {name: arkaa-compact-services}
 # Monthly audit_log partitions 12 months ahead (DEP-007), run with the migration credentials
 # from the Secret secrets.migration (PGHOST, PGDATABASE, PGUSER, PGPASSWORD). Enable it in the

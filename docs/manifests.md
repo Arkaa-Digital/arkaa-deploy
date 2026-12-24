@@ -72,7 +72,8 @@ named by `secrets.database.name` (default `arkaa-database`) and
 A runtime with profile `compact` also loads `secrets.services.name` (default
 `arkaa-compact-services`): one database account per hosted service
 (`ARKAA_COMPACT_SERVICES_<SERVICE>_URL`, `_USERNAME`, `_PASSWORD` for `AUTH`,
-`ORGANISATION`, `CONFIGURATION`, `WORKFLOW` and `PATIENT`) and the patient identifier keys
+`ORGANISATION`, `CONFIGURATION`, `WORKFLOW` and `PATIENT`), the facility token signing key of
+the auth service (`ARKAA_AUTH_FACILITY_KEY`, 32 bytes in Base64) and the patient identifier keys
 (`ARKAA_PATIENT_KEY_VERSION`, `ARKAA_PATIENT_ENCRYPTION_KEY`, `ARKAA_PATIENT_SEARCH_KEY`, 32 bytes
 each in Base64). The runtime does not start without the settings of every service its modules
 need. The chart renders the module list as the compact manifest and mounts it read-only.
