@@ -54,7 +54,23 @@
   "groups": [
     {
       "name": "test-tenant",
-      "attributes": { "tenant_id": ["00000000-0000-4000-8000-000000000001"] }
+      "attributes": { "tenant_id": ["00000000-0000-4000-8000-000000000001"] },
+      "subGroups": [
+        {
+          "name": "demo-hospital-tenant-admin",
+          "attributes": {
+            "facility_id": ["0190a000-0000-7000-8000-000000000001"],
+            "permissions": ["{\"TEN.ORG.VIEW\":\"TENANT\",\"TEN.FACILITY.MANAGE\":\"TENANT\",\"TEN.PROFILE.EDIT\":\"TENANT\"}"]
+          }
+        },
+        {
+          "name": "demo-hospital-front-office",
+          "attributes": {
+            "facility_id": ["0190a000-0000-7000-8000-000000000001"],
+            "permissions": ["{\"PAT.PATIENT.READ\":\"FACILITY\",\"PAT.PATIENT.CREATE\":\"FACILITY\",\"PAT.PATIENT.EDIT\":\"FACILITY\",\"PAT.CARD.PRINT\":\"FACILITY\"}"]
+          }
+        }
+      ]
     }
   ],
   "clients": [
@@ -121,6 +137,32 @@
             "id.token.claim": "true",
             "userinfo.token.claim": "true"
           }
+        },
+        {
+          "name": "facility_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "facility_id",
+            "claim.name": "facility_id",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "permissions",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "permissions",
+            "claim.name": "permissions",
+            "jsonType.label": "JSON",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
         }
       ]
     }
@@ -131,7 +173,7 @@
       "groups": ["/test-tenant"], "realmRoles": ["super-admin"] },
     { "id": "0190a000-0000-7000-8000-0000000000d1", "username": "tenant-admin", "enabled": true, "email": "tenant-admin@example.test", "firstName": "Dev", "lastName": "tenant-admin",
       "credentials": [{"type":"password","userLabel":"demo password","secretData":"{\"value\":\"Bd1vjad4AZSggaxyrbA+C7HCJTucjwhNoS/N1IrBp/8hOR+9N6o3dFFK2VhUz6DfgRuiVvmPURuipqGD2F1FkA==\",\"salt\":\"Ssqcvw4GbeLPUsaYbKJSEw==\",\"additionalParameters\":{}}","credentialData":"{\"hashIterations\":210000,\"algorithm\":\"pbkdf2-sha512\",\"additionalParameters\":{}}"}],
-      "groups": ["/test-tenant"], "realmRoles": ["tenant-admin"] },
+      "groups": ["/test-tenant", "/test-tenant/demo-hospital-tenant-admin"], "realmRoles": ["tenant-admin"] },
     { "username": "doctor", "enabled": true, "email": "doctor@example.test", "firstName": "Dev", "lastName": "doctor",
       "credentials": [{"type":"password","userLabel":"demo password","secretData":"{\"value\":\"aM3wNd0HD3Rf7Ld3ayo/Nw3ypK+Diuo3G5EMSQuqpvBIp0OO5wAWrnYczZgZgrGpNex1odp1Pi3WFjrAgcPZJQ==\",\"salt\":\"zPq+cn2Gb/gTAV6I5kUJfg==\",\"additionalParameters\":{}}","credentialData":"{\"hashIterations\":210000,\"algorithm\":\"pbkdf2-sha512\",\"additionalParameters\":{}}"}],
       "groups": ["/test-tenant"], "realmRoles": ["doctor"] },
@@ -140,7 +182,7 @@
       "groups": ["/test-tenant"], "realmRoles": ["nurse"] },
     { "id": "0190a000-0000-7000-8000-0000000000f1", "username": "front-office", "enabled": true, "email": "front-office@example.test", "firstName": "Dev", "lastName": "front-office",
       "credentials": [{"type":"password","userLabel":"demo password","secretData":"{\"value\":\"eQeH5B4FbrThQY7LogYZBAetVNYHV8sbZ37VnXmLXgAvfu0t8PHcw52ak1Hkfj6yTJOfvC/aNrSBj/mTdDc3XA==\",\"salt\":\"BeliN7927uHlZXibl+dz9Q==\",\"additionalParameters\":{}}","credentialData":"{\"hashIterations\":210000,\"algorithm\":\"pbkdf2-sha512\",\"additionalParameters\":{}}"}],
-      "groups": ["/test-tenant"], "realmRoles": ["front-office"] },
+      "groups": ["/test-tenant", "/test-tenant/demo-hospital-front-office"], "realmRoles": ["front-office"] },
     { "username": "cashier", "enabled": true, "email": "cashier@example.test", "firstName": "Dev", "lastName": "cashier",
       "credentials": [{"type":"password","userLabel":"demo password","secretData":"{\"value\":\"70FLyiIHKA4mApqMMrnY7C7BiFwI6bvPUqsLAFGIhOY1da0BPkriLo35hVypPZtto1IgRbefhp1Mu53UdF0o3w==\",\"salt\":\"QP3od8tSIQ18rJzmp2YrgA==\",\"additionalParameters\":{}}","credentialData":"{\"hashIterations\":210000,\"algorithm\":\"pbkdf2-sha512\",\"additionalParameters\":{}}"}],
       "groups": ["/test-tenant"], "realmRoles": ["cashier"] },
