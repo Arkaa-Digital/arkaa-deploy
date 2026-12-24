@@ -14,6 +14,9 @@ spec:
     metadata:
       labels:
         {{- include "arkaa-runtime.labels" . | nindent 8 }}
+      annotations:
+        # A changed module list or manifest rolls the pods.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       serviceAccountName: {{ .Values.name }}
       automountServiceAccountToken: false
@@ -52,7 +55,7 @@ spec:
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
             {{- if eq .Values.profile "compact" }}
-            - {name: manifest, mountPath: /etc/arkaa, readOnly: true}
+            - {name: manifest, mountPath: /etc/arkaa/compact, readOnly: true}
             {{- end }}
       volumes:
         - {name: tmp, emptyDir: {}}

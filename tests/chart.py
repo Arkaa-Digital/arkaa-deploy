@@ -108,13 +108,15 @@ class ChartSource(unittest.TestCase):
                 # DEP-004: the compact runtime reads its module list from a mounted manifest.
                 maps = {d["metadata"]["name"]: d for d in docs if d["kind"] == "ConfigMap"}
                 modules = maps[f"{values['name']}-modules"]["data"]
-                self.assertEqual(modules["ARKAA_COMPACT_MANIFEST"], "/etc/arkaa/customer.yaml")
+                self.assertEqual(modules["ARKAA_COMPACT_MANIFEST"], "/etc/arkaa/compact/customer.yaml")
                 manifest = yaml.safe_load(maps[f"{values['name']}-manifest"]["data"]["customer.yaml"])
                 self.assertEqual(manifest["profile"], "compact")
                 self.assertEqual(manifest["runtimes"][0]["modules"], values["modules"])
                 mounts = {m["name"]: m for m in container["volumeMounts"]}
-                self.assertEqual(mounts["manifest"]["mountPath"], "/etc/arkaa")
+                self.assertEqual(mounts["manifest"]["mountPath"], "/etc/arkaa/compact")
                 self.assertTrue(mounts["manifest"]["readOnly"])
+                annotations = deployment["spec"]["template"]["metadata"]["annotations"]
+                self.assertRegex(annotations["checksum/config"], r"^[0-9a-f]{64}$")
                 refs = [e["secretRef"] for e in container["envFrom"] if "secretRef" in e]
                 self.assertIn({"name": "arkaa-compact-services", "optional": True}, refs)
         finally:

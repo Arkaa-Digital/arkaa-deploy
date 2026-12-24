@@ -9,7 +9,7 @@ data:
   ARKAA_PROFILE: {{ .Values.profile | quote }}
   {{- if eq .Values.profile "compact" }}
   # The compact runtime hosts only the services of the modules below (CORE-040, DEP-004).
-  ARKAA_COMPACT_MANIFEST: /etc/arkaa/customer.yaml
+  ARKAA_COMPACT_MANIFEST: /etc/arkaa/compact/customer.yaml
   {{- end }}
 {{- if eq .Values.profile "compact" }}
 ---
