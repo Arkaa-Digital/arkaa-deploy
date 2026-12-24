@@ -123,6 +123,7 @@ class ChartSource(unittest.TestCase):
         finally:
             shutil.rmtree(out)
 
+    @unittest.skipUnless(shutil.which("helm"), "helm not installed")
     def test_trust_store_is_mounted_read_only_only_when_named(self):
         # DEP-004: a cluster whose identity directory uses a private CA names a Secret with the
         # trust store; without one the runtime keeps the JVM's default trust.
