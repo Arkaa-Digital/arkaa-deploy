@@ -74,9 +74,9 @@ BEGIN
     -- facility events keep this table, but the seed writes the facilities directly.
     IF to_regclass('auth_service.facility_label') IS NOT NULL THEN
         INSERT INTO auth_service.facility_label
-            (id, tenant_id, code, name, active, source_event_at, created_by, updated_by)
-        VALUES ('0190a000-0000-7000-8000-000000000001', demo_tenant, 'DH', 'Demo Hospital', true, now(), demo_user, demo_user),
-               ('0190a000-0000-7000-8000-000000000002', demo_tenant, 'DC', 'Demo Clinic', true, now(), demo_user, demo_user)
+            (id, tenant_id, facility_id, code, name, active, source_event_at, created_by, updated_by)
+        VALUES ('0190a000-0000-7000-8000-000000000001', demo_tenant, '0190a000-0000-7000-8000-000000000001', 'DH', 'Demo Hospital', true, now(), demo_user, demo_user),
+               ('0190a000-0000-7000-8000-000000000002', demo_tenant, '0190a000-0000-7000-8000-000000000002', 'DC', 'Demo Clinic', true, now(), demo_user, demo_user)
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded facility_label';
     ELSE
