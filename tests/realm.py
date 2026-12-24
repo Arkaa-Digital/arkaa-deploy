@@ -57,6 +57,34 @@ def web_client_errors(realm):
     return errors
 
 
+TENANT_ADMIN_PERMISSIONS = (
+    "TEN.ORG.VIEW",
+    "TEN.FACILITY.MANAGE",
+    "TEN.PROFILE.EDIT",
+    "TEN.S03.VIEW",
+    "TEN.S04.VIEW",
+    "IAM.USER.VIEW",
+    "IAM.USER.CREATE",
+    "IAM.USER.EDIT",
+    "IAM.ROLE.VIEW",
+    "IAM.ROLE.EDIT",
+    "CFG.SETTINGS.VIEW",
+    "CFG.SETTINGS.EDIT",
+    "CFG.NUM.VIEW",
+    "CFG.NUM.EDIT",
+    "MDM.MASTER.VIEW",
+    "MDM.MASTER.EDIT",
+    "HUB.WORKFLOW.VIEW",
+    "HUB.EDITOR.EDIT",
+    "HUB.PIPELINE.PUBLISH",
+    "HUB.PIPELINE.RUN",
+    "HUB.S03.VIEW",
+    "HUB.S04.VIEW",
+    "ADMIN.IDENTITY.READ",
+    "ADMIN.IDENTITY.MANAGE",
+)
+
+
 class WebClientTest(unittest.TestCase):
     def setUp(self):
         self.realm = json.loads(REALM.read_text())
@@ -123,16 +151,15 @@ class WebClientTest(unittest.TestCase):
             self.assertEqual(mappers[name]["id.token.claim"], "false")
 
     def test_grants_follow_the_demo_seed_and_least_privilege(self):
+        # The tenant administrator reaches every administration screen built so far (organisation,
+        # users and roles, settings, masters, number series, workflows, security); front office
+        # keeps the patient permissions only. Keep this list equal to compose/demo/seed.sql.
         groups = {
             f"/test-tenant/{g['name']}": g["attributes"]
             for g in self.realm["groups"][0].get("subGroups", [])
         }
         expected = {
-            "tenant-admin": {
-                "TEN.ORG.VIEW": "TENANT",
-                "TEN.FACILITY.MANAGE": "TENANT",
-                "TEN.PROFILE.EDIT": "TENANT",
-            },
+            "tenant-admin": {code: "TENANT" for code in TENANT_ADMIN_PERMISSIONS},
             "front-office": {
                 "PAT.PATIENT.READ": "FACILITY",
                 "PAT.PATIENT.CREATE": "FACILITY",
@@ -142,12 +169,25 @@ class WebClientTest(unittest.TestCase):
         }
         for user in self.realm["users"]:
             granted = [groups[g] for g in user.get("groups", []) if g in groups]
+            own = user.get("attributes", {}).get("permissions")
             if user["username"] not in expected:
                 self.assertEqual(granted, [], f"{user['username']} must carry no permissions")
+                self.assertIsNone(own, f"{user['username']} must carry no permissions")
                 continue
             self.assertEqual(len(granted), 1, user["username"])
             self.assertEqual(granted[0]["facility_id"], ["0190a000-0000-7000-8000-000000000001"])
-            self.assertEqual(json.loads(granted[0]["permissions"][0]), expected[user["username"]])
+            # The token mapper reads the user's own attribute before the group's; a grant list
+            # longer than a group attribute can hold lives on the user (see the limit test below).
+            source = own if own is not None else granted[0].get("permissions")
+            self.assertEqual(json.loads(source[0]), expected[user["username"]])
+
+    def test_group_attributes_fit_the_identity_store(self):
+        # Keycloak stores a group attribute value in 255 characters and refuses the whole realm
+        # import when one is longer, so the stack does not start.
+        for group in self.realm["groups"][0].get("subGroups", []):
+            for name, values in group.get("attributes", {}).items():
+                for value in values:
+                    self.assertLessEqual(len(value), 255, f"{group['name']}.{name}")
 
     def test_requires_exactly_one_web_client(self):
         realm = copy.deepcopy(self.realm)

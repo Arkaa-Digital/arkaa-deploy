@@ -59,8 +59,7 @@
         {
           "name": "demo-hospital-tenant-admin",
           "attributes": {
-            "facility_id": ["0190a000-0000-7000-8000-000000000001"],
-            "permissions": ["{\"TEN.ORG.VIEW\":\"TENANT\",\"TEN.FACILITY.MANAGE\":\"TENANT\",\"TEN.PROFILE.EDIT\":\"TENANT\"}"]
+            "facility_id": ["0190a000-0000-7000-8000-000000000001"]
           }
         },
         {
@@ -173,6 +172,7 @@
       "groups": ["/test-tenant"], "realmRoles": ["super-admin"] },
     { "id": "0190a000-0000-7000-8000-0000000000d1", "username": "tenant-admin", "enabled": true, "email": "tenant-admin@example.test", "firstName": "Dev", "lastName": "tenant-admin",
       "credentials": [{"type":"password","userLabel":"demo password","secretData":"{\"value\":\"Bd1vjad4AZSggaxyrbA+C7HCJTucjwhNoS/N1IrBp/8hOR+9N6o3dFFK2VhUz6DfgRuiVvmPURuipqGD2F1FkA==\",\"salt\":\"Ssqcvw4GbeLPUsaYbKJSEw==\",\"additionalParameters\":{}}","credentialData":"{\"hashIterations\":210000,\"algorithm\":\"pbkdf2-sha512\",\"additionalParameters\":{}}"}],
+      "attributes": { "permissions": ["{\"TEN.ORG.VIEW\":\"TENANT\",\"TEN.FACILITY.MANAGE\":\"TENANT\",\"TEN.PROFILE.EDIT\":\"TENANT\",\"TEN.S03.VIEW\":\"TENANT\",\"TEN.S04.VIEW\":\"TENANT\",\"IAM.USER.VIEW\":\"TENANT\",\"IAM.USER.CREATE\":\"TENANT\",\"IAM.USER.EDIT\":\"TENANT\",\"IAM.ROLE.VIEW\":\"TENANT\",\"IAM.ROLE.EDIT\":\"TENANT\",\"CFG.SETTINGS.VIEW\":\"TENANT\",\"CFG.SETTINGS.EDIT\":\"TENANT\",\"CFG.NUM.VIEW\":\"TENANT\",\"CFG.NUM.EDIT\":\"TENANT\",\"MDM.MASTER.VIEW\":\"TENANT\",\"MDM.MASTER.EDIT\":\"TENANT\",\"HUB.WORKFLOW.VIEW\":\"TENANT\",\"HUB.EDITOR.EDIT\":\"TENANT\",\"HUB.PIPELINE.PUBLISH\":\"TENANT\",\"HUB.PIPELINE.RUN\":\"TENANT\",\"HUB.S03.VIEW\":\"TENANT\",\"HUB.S04.VIEW\":\"TENANT\",\"ADMIN.IDENTITY.READ\":\"TENANT\",\"ADMIN.IDENTITY.MANAGE\":\"TENANT\"}"] },
       "groups": ["/test-tenant", "/test-tenant/demo-hospital-tenant-admin"], "realmRoles": ["tenant-admin"] },
     { "username": "doctor", "enabled": true, "email": "doctor@example.test", "firstName": "Dev", "lastName": "doctor",
       "credentials": [{"type":"password","userLabel":"demo password","secretData":"{\"value\":\"aM3wNd0HD3Rf7Ld3ayo/Nw3ypK+Diuo3G5EMSQuqpvBIp0OO5wAWrnYczZgZgrGpNex1odp1Pi3WFjrAgcPZJQ==\",\"salt\":\"zPq+cn2Gb/gTAV6I5kUJfg==\",\"additionalParameters\":{}}","credentialData":"{\"hashIterations\":210000,\"algorithm\":\"pbkdf2-sha512\",\"additionalParameters\":{}}"}],

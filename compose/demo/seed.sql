@@ -115,7 +115,28 @@ BEGIN
             ('0190a000-0000-7000-8000-0000000002b4', demo_tenant, 'PAT.CARD.PRINT', demo_user, demo_user),
             ('0190a000-0000-7000-8000-0000000002b5', demo_tenant, 'TEN.FACILITY.MANAGE', demo_user, demo_user),
             ('0190a000-0000-7000-8000-0000000002b6', demo_tenant, 'TEN.PROFILE.EDIT', demo_user, demo_user),
-            ('0190a000-0000-7000-8000-0000000002b7', demo_tenant, 'TEN.ORG.VIEW', demo_user, demo_user)
+            ('0190a000-0000-7000-8000-0000000002b7', demo_tenant, 'TEN.ORG.VIEW', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000300', demo_tenant, 'TEN.S03.VIEW', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000301', demo_tenant, 'TEN.S04.VIEW', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000302', demo_tenant, 'IAM.USER.VIEW', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000303', demo_tenant, 'IAM.USER.CREATE', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000304', demo_tenant, 'IAM.USER.EDIT', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000305', demo_tenant, 'IAM.ROLE.VIEW', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000306', demo_tenant, 'IAM.ROLE.EDIT', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000307', demo_tenant, 'CFG.SETTINGS.VIEW', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000308', demo_tenant, 'CFG.SETTINGS.EDIT', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000309', demo_tenant, 'CFG.NUM.VIEW', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-00000000030a', demo_tenant, 'CFG.NUM.EDIT', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-00000000030b', demo_tenant, 'MDM.MASTER.VIEW', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-00000000030c', demo_tenant, 'MDM.MASTER.EDIT', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-00000000030d', demo_tenant, 'HUB.WORKFLOW.VIEW', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-00000000030e', demo_tenant, 'HUB.EDITOR.EDIT', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-00000000030f', demo_tenant, 'HUB.PIPELINE.PUBLISH', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000310', demo_tenant, 'HUB.PIPELINE.RUN', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000311', demo_tenant, 'HUB.S03.VIEW', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000312', demo_tenant, 'HUB.S04.VIEW', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000313', demo_tenant, 'ADMIN.IDENTITY.READ', demo_user, demo_user),
+            ('0190a000-0000-7000-8000-000000000314', demo_tenant, 'ADMIN.IDENTITY.MANAGE', demo_user, demo_user)
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded permission_master';
     ELSE
@@ -127,12 +148,12 @@ BEGIN
         SELECT gen_random_uuid(), demo_tenant, r.id, p.id, demo_user, demo_user
         FROM auth_service.role_master r
         JOIN auth_service.permission_master p ON p.tenant_id = r.tenant_id
-        -- Front office registers patients; the tenant admin manages the organisation only
-        -- (TEN.ORG.VIEW opens the Organisation screen; the service checks the manage permissions).
+        -- Front office registers patients; the tenant admin holds every administration permission
+        -- built so far and no patient permission (same list as the realm, tests/realm.py).
         WHERE r.tenant_id = demo_tenant
           AND ((r.code = 'FRONT_OFFICE'
                 AND p.code IN ('PAT.PATIENT.READ', 'PAT.PATIENT.CREATE', 'PAT.PATIENT.EDIT', 'PAT.CARD.PRINT'))
-            OR (r.code = 'TENANT_ADMIN' AND p.code IN ('TEN.ORG.VIEW', 'TEN.FACILITY.MANAGE', 'TEN.PROFILE.EDIT')))
+            OR (r.code = 'TENANT_ADMIN' AND p.code NOT LIKE 'PAT.%'))
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded role_permission_map';
     ELSE
