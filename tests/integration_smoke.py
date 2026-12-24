@@ -126,12 +126,13 @@ def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     first, last = "Smoke", unique_surname()
     name = f"{first} {last}"
     page.get_by_role("button", name="Register patient").first.click()
-    form = page.get_by_role("dialog")
-    form.get_by_label(re.compile(r"^First name")).fill(first)
-    form.get_by_label(re.compile(r"^Last name")).fill(last)
-    form.get_by_label("Age", exact=True).fill("40")
-    form.get_by_label(re.compile(r"^Gender")).select_option(label="Male")
-    form.get_by_label(re.compile(r"^Primary mobile")).fill(unique_mobile())
+    # Fields by their accessible names: the required marker sits inside the label element.
+    form = page.get_by_role("dialog", name="Register patient")
+    form.get_by_role("textbox", name="First name", exact=True).fill(first)
+    form.get_by_role("textbox", name="Last name", exact=True).fill(last)
+    form.get_by_role("textbox", name="Age", exact=True).fill("40")
+    form.get_by_role("combobox", name="Gender", exact=True).select_option(label="Male")
+    form.get_by_role("textbox", name="Primary mobile", exact=True).fill(unique_mobile())
     form.get_by_role("button", name="Register patient").click()
     expect(page.get_by_text(re.compile(rf"^{first} registered with UHID \S+"))).to_be_visible(
         timeout=wait_ms
