@@ -84,7 +84,7 @@ def choose_facility(page):
 
 
 def add_facility(page):
-    code = f"it{int(time.time()) % 100000}"
+    code = f"IT{int(time.time()) % 100000}"
     name = f"Integration Clinic {code[2:]}"
     open_in_app(page, "/admin/organisation")
     expect(page.get_by_role("heading", name="Organisation", level=1)).to_be_visible(timeout=TIMEOUT_MS)
@@ -92,6 +92,8 @@ def add_facility(page):
     page.get_by_label("Facility code").fill(code)
     page.get_by_label("Facility name").fill(name)
     page.get_by_label("State code").fill("29")
+    # The live organisation service needs an upper-case code and a known time zone.
+    page.get_by_label("Time zone").fill("Asia/Kolkata")
     # The submit button reads "Save facility" on the first screen and "Add facility" in the
     # rebuilt drawer (WEB-028); the last matching button is the one inside the form.
     page.get_by_role("dialog").get_by_role("button", name=re.compile(r"^(Save|Add) facility$")).last.click()
