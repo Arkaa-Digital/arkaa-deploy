@@ -70,6 +70,19 @@ BEGIN
         RAISE NOTICE 'skipped user_master: not in this platform build yet';
     END IF;
 
+    -- CORE-043: facility names for the session bootstrap; in a running system the organisation
+    -- facility events keep this table, but the seed writes the facilities directly.
+    IF to_regclass('auth_service.facility_label') IS NOT NULL THEN
+        INSERT INTO auth_service.facility_label
+            (id, tenant_id, code, name, active, source_event_at, created_by, updated_by)
+        VALUES ('0190a000-0000-7000-8000-000000000001', demo_tenant, 'DH', 'Demo Hospital', true, now(), demo_user, demo_user),
+               ('0190a000-0000-7000-8000-000000000002', demo_tenant, 'DC', 'Demo Clinic', true, now(), demo_user, demo_user)
+        ON CONFLICT DO NOTHING;
+        RAISE NOTICE 'seeded facility_label';
+    ELSE
+        RAISE NOTICE 'skipped facility_label: not in this platform build yet';
+    END IF;
+
     IF to_regclass('auth_service.role_master') IS NOT NULL THEN
         INSERT INTO auth_service.role_master (id, tenant_id, code, created_by, updated_by)
         VALUES ('0190a000-0000-7000-8000-0000000002a1', demo_tenant, 'FRONT_OFFICE', demo_user, demo_user),
