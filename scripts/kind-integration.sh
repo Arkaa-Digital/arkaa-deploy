@@ -111,10 +111,9 @@ rm -rf "$TLS" && mkdir -p "$TLS"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$DIR_HOST" \
   -addext "subjectAltName=DNS:$DIR_HOST" -keyout "$TLS/tls.key" -out "$TLS/tls.crt" 2>/dev/null
 TRUST_PASSWORD=$(openssl rand -hex 16)
-docker run --rm -v "$TLS:/tls" eclipse-temurin:25-jre keytool -importcert -noprompt \
+docker run --rm --user "$(id -u):$(id -g)" -v "$TLS:/tls" eclipse-temurin:25-jre keytool -importcert -noprompt \
   -alias directory -file /tls/tls.crt -keystore /tls/truststore.p12 -storetype PKCS12 \
   -storepass "$TRUST_PASSWORD" >/dev/null
-chmod 0644 "$TLS/truststore.p12"
 kubectl -n "$NS" create secret tls keycloak-directory-tls --dry-run=client -o yaml \
   --cert="$TLS/tls.crt" --key="$TLS/tls.key" | kubectl apply -f -
 kubectl -n "$NS" create secret generic arkaa-trust --dry-run=client -o yaml \
