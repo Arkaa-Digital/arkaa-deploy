@@ -123,6 +123,37 @@ class ChartSource(unittest.TestCase):
         finally:
             shutil.rmtree(out)
 
+    def test_trust_store_is_mounted_read_only_only_when_named(self):
+        # DEP-004: a cluster whose identity directory uses a private CA names a Secret with the
+        # trust store; without one the runtime keeps the JVM's default trust.
+        out = Path(tempfile.mkdtemp())
+        try:
+            self.assertEqual(render(ROOT / "customers" / "demo.yaml", out).returncode, 0)
+            values_file = sorted(out.glob("*.values.yaml"))[0]
+            values = yaml.safe_load(values_file.read_text())
+
+            def container(*extra):
+                rendered = subprocess.run(
+                    ["helm", "template", values["name"], str(CHART), "-f", str(values_file), *extra],
+                    check=True, capture_output=True, text=True,
+                ).stdout
+                deployment = next(
+                    d for d in yaml.safe_load_all(rendered) if d and d["kind"] == "Deployment"
+                )
+                spec = deployment["spec"]["template"]["spec"]
+                return spec, spec["containers"][0]
+
+            spec, plain = container()
+            self.assertNotIn("trust", {m["name"] for m in plain["volumeMounts"]})
+            spec, trusted = container("--set", "secrets.trust.name=arkaa-trust")
+            mounts = {m["name"]: m for m in trusted["volumeMounts"]}
+            self.assertEqual(mounts["trust"]["mountPath"], "/etc/arkaa/trust")
+            self.assertTrue(mounts["trust"]["readOnly"])
+            volumes = {v["name"]: v for v in spec["volumes"]}
+            self.assertEqual(volumes["trust"]["secret"]["secretName"], "arkaa-trust")
+        finally:
+            shutil.rmtree(out)
+
 
 WEB_CHART = ROOT / "charts" / "arkaa-web"
 

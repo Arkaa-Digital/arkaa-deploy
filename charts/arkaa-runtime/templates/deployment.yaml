@@ -57,8 +57,15 @@ spec:
             {{- if eq .Values.profile "compact" }}
             - {name: manifest, mountPath: /etc/arkaa/compact, readOnly: true}
             {{- end }}
+            {{- if .Values.secrets.trust.name }}
+            - {name: trust, mountPath: /etc/arkaa/trust, readOnly: true}
+            {{- end }}
       volumes:
         - {name: tmp, emptyDir: {}}
+        {{- if .Values.secrets.trust.name }}
+        - name: trust
+          secret: {secretName: {{ .Values.secrets.trust.name }}}
+        {{- end }}
         {{- if eq .Values.profile "compact" }}
         - name: manifest
           configMap: {name: {{ .Values.name }}-manifest}

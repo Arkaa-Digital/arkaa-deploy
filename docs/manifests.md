@@ -77,5 +77,9 @@ the auth service (`ARKAA_AUTH_FACILITY_KEY`, 32 bytes in Base64) and the patient
 (`ARKAA_PATIENT_KEY_VERSION`, `ARKAA_PATIENT_ENCRYPTION_KEY`, `ARKAA_PATIENT_SEARCH_KEY`, 32 bytes
 each in Base64). The runtime does not start without the settings of every service its modules
 need. The chart renders the module list as the compact manifest and mounts it read-only.
+The auth service reads each tenant's account directory over HTTPS (`arkaa.auth.identity`,
+passed as `SPRING_APPLICATION_JSON` in that Secret). When the directory uses a private CA, name a
+Secret holding the trust store in `secrets.trust.name`; it is mounted read-only at
+`/etc/arkaa/trust` and selected with `JAVA_TOOL_OPTIONS`. Left empty, the JVM's default trust stays.
 DEP-003 will point one Argo CD application per runtime at this chart and these
 values files.
