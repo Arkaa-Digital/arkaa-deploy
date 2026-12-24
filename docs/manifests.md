@@ -69,5 +69,12 @@ source. Apply once with `kubectl apply -n <controlNamespace> -f build/<customer>
 The chart never contains credentials. It expects two Secrets in the namespace,
 named by `secrets.database.name` (default `arkaa-database`) and
 `secrets.identity.name` (default `arkaa-identity`), and loads them with `envFrom`.
+A runtime with profile `compact` also loads `secrets.services.name` (default
+`arkaa-compact-services`): one database account per hosted service
+(`ARKAA_COMPACT_SERVICES_<SERVICE>_URL`, `_USERNAME`, `_PASSWORD` for `AUTH`,
+`ORGANISATION`, `CONFIGURATION`, `WORKFLOW` and `PATIENT`) and the patient identifier keys
+(`ARKAA_PATIENT_KEY_VERSION`, `ARKAA_PATIENT_ENCRYPTION_KEY`, `ARKAA_PATIENT_SEARCH_KEY`, 32 bytes
+each in Base64). The runtime does not start without the settings of every service its modules
+need. The chart renders the module list as the compact manifest and mounts it read-only.
 DEP-003 will point one Argo CD application per runtime at this chart and these
 values files.
