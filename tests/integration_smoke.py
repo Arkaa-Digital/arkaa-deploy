@@ -27,6 +27,9 @@ from playwright.sync_api import expect, sync_playwright
 SHELL = os.environ.get("ARKAA_WEB", "http://localhost:4200/")
 USER = os.environ.get("ARKAA_STACK_USER", "tenant-admin")
 PASSWORD = os.environ.get("ARKAA_STACK_PASSWORD", "dev-only-password")
+# Patients are registered by front office; the tenant admin has no patient permissions
+# (least privilege), so the registration step signs in as this user in its own browser context.
+REGISTRAR = os.environ.get("ARKAA_SMOKE_REGISTRAR", "front-office")
 FACILITY = os.environ.get("ARKAA_SMOKE_FACILITY", "Demo Hospital")
 TIMEOUT_MS = 30_000
 PATIENT_API = re.compile(r"^/api/v1/patients/?$")
@@ -51,10 +54,10 @@ def unique_surname():
     return letters.title()
 
 
-def sign_in(page):
+def sign_in(page, user=None):
     page.goto(SHELL)
     expect(page).to_have_url(re.compile(r"/realms/arkaa-dev/protocol/openid-connect/auth"), timeout=TIMEOUT_MS)
-    page.get_by_label(re.compile("username", re.I)).fill(USER)
+    page.get_by_label(re.compile("username", re.I)).fill(user or USER)
     page.get_by_label("Password", exact=True).fill(PASSWORD)
     with page.expect_response(lambda r: r.url.endswith("/api/v1/me"), timeout=TIMEOUT_MS) as me:
         page.get_by_role("button", name=re.compile("sign in", re.I)).click()
@@ -144,6 +147,23 @@ def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     return Registered(name=name, wired=True)
 
 
+def register_as_front_office(browser):
+    """Signs in as the registrar in a fresh context and registers a patient. Returns None, as
+    register_patient does, when the registrar cannot sign in or reach a facility yet."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        page = context.new_page()
+        try:
+            sign_in(page, REGISTRAR)
+            choose_facility(page)
+        except (PlaywrightTimeout, AssertionError) as missing:
+            print(f"Integration smoke: {REGISTRAR} could not sign in to a facility: {missing}")
+            return None
+        return register_patient(page)
+    finally:
+        context.close()
+
+
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
@@ -157,7 +177,7 @@ def main(out):
             step = "add facility"
             name = add_facility(page)
             step = "register patient"
-            patient = register_patient(page)
+            patient = register_as_front_office(browser)
         except Exception:
             page.screenshot(path=str(out / f"failed-{step.replace(' ', '-')}.png"), full_page=True)
             print(f"Integration smoke failed at: {step}", file=sys.stderr)
@@ -169,8 +189,8 @@ def main(out):
     if patient is None:
         print(
             "::warning title=Integration smoke::Patient registration not checked yet: the Patients "
-            "screen is not open to the smoke user (WEB-007 not on arkaa-web main, or PAT.REG.VIEW "
-            "not granted until CORE-019); DEP-004 stays open for it"
+            f"screen is not open to {REGISTRAR} (no facility, or PAT.REG.VIEW not granted); "
+            "DEP-004 stays open for it"
         )
     elif not patient.wired:
         print(
