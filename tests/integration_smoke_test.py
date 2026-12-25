@@ -66,7 +66,9 @@ PATIENTS_PAGE = """<!doctype html><html><body>
 </script></body></html>"""
 
 
-def serve(screen, wired, leak=False, persist=True):
+def serve(screen, wired, leak=False, persist=True, audit=None):
+    # audit: None (audit service not served, 404), "create" (history holds the CREATE event),
+    # "empty" (history served without it), "denied" (403).
     saved = {}
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -74,6 +76,15 @@ def serve(screen, wired, leak=False, persist=True):
             pass
 
         def do_GET(self):
+            if self.path.startswith("/api/v1/audit/records/PATIENT/p1/history"):
+                codes = {None: 404, "create": 200, "empty": 200, "denied": 403}
+                items = [{"action": "CREATE", "source": "SCREEN"}] if audit == "create" else []
+                body = json.dumps({"items": items, "nextCursor": None}).encode()
+                self.send_response(codes[audit])
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if self.path.startswith("/patients/") and screen:
                 # Patient details (PAT-S06) read through the patient service.
                 person = saved.get(self.path.rsplit("/", 1)[1])
@@ -150,6 +161,20 @@ class RegisterPatientStep(unittest.TestCase):
     def test_record_not_readable_after_registration_fails(self):
         with self.assertRaises(AssertionError):
             self.run_step(screen=True, wired=True, persist=False)
+
+    def test_reads_the_create_event_in_the_patient_history(self):
+        self.assertTrue(self.run_step(screen=True, wired=True, audit="create").history)
+
+    def test_history_not_served_yet_is_reported_not_failed(self):
+        self.assertIsNone(self.run_step(screen=True, wired=True).history)
+
+    def test_history_without_the_create_event_fails(self):
+        with self.assertRaisesRegex(AssertionError, "CREATE"):
+            self.run_step(screen=True, wired=True, audit="empty")
+
+    def test_history_refused_to_the_registrar_fails(self):
+        with self.assertRaisesRegex(AssertionError, "403"):
+            self.run_step(screen=True, wired=True, audit="denied")
 
     def test_screen_still_in_memory_is_flagged(self):
         result = self.run_step(screen=True, wired=False)

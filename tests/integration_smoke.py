@@ -6,7 +6,8 @@ sign in on the Keycloak page as the synthetic tenant admin, choose Demo Hospital
 is already selected),
 open Organisation, add a facility with a unique code and check that its row appears, then
 open Patients, register a patient with a unique mobile, read it back on Patient details and
-check that it is not listed before classification (CORE-019 disclosure rules).
+check that it is not listed before classification (CORE-019 disclosure rules), then read its
+history from the audit service and find its CREATE event (DEP-018).
 When the Patients screen is not on arkaa-web main yet (WEB-007), or registers without calling
 the patient service (CORE-019), the run shows a CI warning and DEP-004 stays open for that step.
 Usage: python tests/integration_smoke.py <output folder for the failure screenshot>
@@ -39,6 +40,36 @@ PATIENT_API = re.compile(r"^/api/v1/patients/?$")
 class Registered:
     name: str
     wired: bool  # the screen called POST /api/v1/patients (CORE-019), not its in-memory stand-in
+    history: bool | None = None  # CREATE event read back; None while the audit service is not served
+
+
+# Statuses meaning the audit history is not served (or not relayed) yet, not that it is wrong.
+HISTORY_NOT_SERVED = {404, 502, 503, 504}
+SCOPE_HEADERS = ("authorization", "x-tenant-id", "x-facility-id")
+
+
+def patient_history(page, base, request, patient_id, wait_ms=TIMEOUT_MS):
+    """DEP-018: reads the registered patient's history as the registrar (record VIEW grant, no audit
+    log permission) with the shell's own token and scope headers. Polls until the CREATE event is
+    relayed. Returns None while the audit service is not served; fails on a refusal or a history
+    that never shows the CREATE event."""
+    sent = request.all_headers()
+    headers = {k: v for k, v in sent.items() if k.lower() in SCOPE_HEADERS}
+    url = f"{base}/api/v1/audit/records/PATIENT/{patient_id}/history"
+    deadline = time.monotonic() + wait_ms / 1000
+    served = False
+    while True:
+        answer = page.request.get(url, headers=headers)
+        if answer.status not in HISTORY_NOT_SERVED:
+            assert answer.status == 200, f"GET patient history answered {answer.status}"
+            served = True
+            actions = [item.get("action") for item in answer.json().get("items", [])]
+            if "CREATE" in actions:
+                return True
+        if time.monotonic() >= deadline:
+            assert not served, f"patient history has no CREATE event (actions {actions})"
+            return None
+        time.sleep(0.5)
 
 
 def unique_mobile():
@@ -162,7 +193,8 @@ def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     page.wait_for_load_state("networkidle")
     listed = table.get_by_role("row", name=re.compile(name)).count()
     assert listed == 0, f"{name!r} is listed in the directory before classification"
-    return Registered(name=name, wired=True)
+    history = patient_history(page, base, answer.request, created["id"], wait_ms)
+    return Registered(name=name, wired=True, history=history)
 
 
 def register_as_front_office(browser, out):
@@ -223,6 +255,13 @@ def main(out):
         )
     else:
         print(f"Integration smoke: registered patient {patient.name!r} through the patient service")
+        if patient.history is None:
+            print(
+                "::warning title=Integration smoke::Patient history not checked yet: the audit "
+                "service is not served in this runtime (CORE-048, arkaa-platform); DEP-018 stays open"
+            )
+        else:
+            print("Integration smoke: read the patient's CREATE event from the audit history")
 
 
 if __name__ == "__main__":
