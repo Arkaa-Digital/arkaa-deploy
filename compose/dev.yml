@@ -144,6 +144,9 @@ services:
       # Tokens carry the issuer the browser sees; compact-issuer makes it reachable in here.
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8080/realms/arkaa-dev
       ARKAA_SESSION_PREVIEW_USER: 0190a000-0000-7000-8000-0000000000d1
+      # Service credential of the patient service (CORE-045), only from the secret settings (.env).
+      ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTID: arkaa-patient-service
+      ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTSECRET: ${ARKAA_PATIENT_SERVICE_SECRET:?Run make env or scripts/env-secrets.sh}
     ports:
       - "127.0.0.1:${COMPACT_PORT:-8081}:8081"
     healthcheck:

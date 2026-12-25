@@ -56,7 +56,7 @@ class Preflight:
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             (tmp / "scripts").mkdir()
-            for name in ("demo.sh", "demo.ps1"):
+            for name in ("demo.sh", "demo.ps1", "env-secrets.sh"):
                 shutil.copy(ROOT / "scripts" / name, tmp / "scripts" / name)
             shutil.copy(ROOT / ".env.example", tmp / ".env.example")
             shutil.copytree(ROOT / "compose", tmp / "compose")

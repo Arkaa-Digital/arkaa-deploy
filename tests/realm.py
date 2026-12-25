@@ -3,6 +3,9 @@
 import copy
 import json
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -279,7 +282,34 @@ class ServiceClientTest(unittest.TestCase):
         secret = self.client(self.realm)["secret"][2:-1]
         compose = (REALM.parents[1] / "dev.yml").read_text()
         self.assertIn(f"{secret}: ${{{secret}:?", compose)
-        self.assertIn(f"{secret}=", (REALM.parents[2] / ".env.example").read_text())
+        # The compact runtime gets the same secret, only from the settings.
+        self.assertIn(f"ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTSECRET: ${{{secret}:?", compose)
+        self.assertIn("ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTID: arkaa-patient-service", compose)
+        # The example ships no working credential.
+        example = (REALM.parents[2] / ".env.example").read_text()
+        self.assertRegex(example, rf"(?m)^{secret}=$")
+
+    def test_each_stack_generates_its_own_secret(self):
+        root = REALM.parents[2]
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "scripts").mkdir()
+            shutil.copy(root / "scripts/env-secrets.sh", tmp / "scripts/env-secrets.sh")
+            shutil.copy(root / ".env.example", tmp / ".env.example")
+            run = lambda: subprocess.run(["bash", str(tmp / "scripts/env-secrets.sh")], check=True)
+            value = lambda: re.search(r"(?m)^ARKAA_PATIENT_SERVICE_SECRET=(.*)$", (tmp / ".env").read_text()).group(1)
+            run()
+            first = value()
+            self.assertRegex(first, r"^[0-9a-f]{64}$")
+            run()
+            self.assertEqual(value(), first, "a set secret is kept")
+            (tmp / ".env").unlink()
+            run()
+            self.assertNotEqual(value(), first, "every stack gets its own value")
+            (tmp / ".env").write_text("DB_USER=arkaa\nARKAA_PATIENT_SERVICE_SECRET=from-the-store\n")
+            run()
+            self.assertEqual(value(), "from-the-store")
+            self.assertIn("DB_USER=arkaa", (tmp / ".env").read_text())
 
     def assert_rejected(self, change, message):
         realm = copy.deepcopy(self.realm)
