@@ -149,7 +149,14 @@ def visible_problems(page):
             if text:
                 texts.append(f"{role}: {text[:300]}")
     shown = "; ".join(texts) if texts else "no alert or status text"
-    return f"{len(open_dialogs)} dialog(s) open, {shown}"
+    heading = page.get_by_role("heading", level=1)
+    title = heading.first.inner_text().strip() if heading.count() else "no page heading"
+    tables = page.get_by_role("table")
+    rows = sum(tables.nth(i).get_by_role("row").count() for i in range(tables.count()))
+    return (
+        f"page {urlparse(page.url).path or '/'} ({title}), {rows} table row(s), "
+        f"{len(open_dialogs)} dialog(s) open, {shown}"
+    )
 
 
 def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):

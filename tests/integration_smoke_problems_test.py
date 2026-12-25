@@ -38,14 +38,21 @@ class VisibleProblems(unittest.TestCase):
             '<div role="dialog" aria-label="Add facility"><p role="alert">'
             "Facility code   already in use</p></div>"
         )
-        self.assertEqual(text, "1 dialog(s) open, alert: Facility code already in use")
+        self.assertTrue(text.endswith("1 dialog(s) open, alert: Facility code already in use"), text)
 
     def test_ignores_hidden_and_empty_items(self):
         text = self.problems(
             '<div role="dialog" hidden><p role="alert">Old error</p></div>'
             '<div role="status"></div>'
         )
-        self.assertEqual(text, "0 dialog(s) open, no alert or status text")
+        self.assertTrue(text.endswith(", 0 table row(s), 0 dialog(s) open, no alert or status text"), text)
+
+    def test_reports_page_heading_and_table_rows(self):
+        text = self.problems(
+            '<h1>Organisation</h1><table aria-label="Facilities">'
+            "<tr><td>Demo Hospital</td></tr><tr><td>Demo Clinic</td></tr></table>"
+        )
+        self.assertIn("(Organisation), 2 table row(s), 0 dialog(s) open", text)
 
     def test_add_facility_failure_carries_the_screen(self):
         page = self.browser.new_page()
