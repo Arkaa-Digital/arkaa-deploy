@@ -7,7 +7,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-[ -f .env ] || cp .env.example .env
+bash scripts/env-secrets.sh
 compose=(docker compose --env-file .env -f compose/dev.yml)
 services=(postgres keycloak minio valkey mailpit compact compact-issuer web)
 

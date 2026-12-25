@@ -26,6 +26,8 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?Set Keycloak admin user in .env}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set Keycloak admin password in .env}
       KC_HEALTH_ENABLED: "true"
+      # Service client secrets (CORE-045): only from .env or the secret store, never in the realm file.
+      ARKAA_PATIENT_SERVICE_SECRET: ${ARKAA_PATIENT_SERVICE_SECRET:?Set ARKAA_PATIENT_SERVICE_SECRET in .env}
     ports:
       - "127.0.0.1:${KEYCLOAK_PORT:-8080}:8080"
     volumes:
@@ -142,6 +144,9 @@ services:
       # Tokens carry the issuer the browser sees; compact-issuer makes it reachable in here.
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8080/realms/arkaa-dev
       ARKAA_SESSION_PREVIEW_USER: 0190a000-0000-7000-8000-0000000000d1
+      # Service credential of the patient service (CORE-045), only from the secret settings (.env).
+      ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTID: arkaa-patient-service
+      ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTSECRET: ${ARKAA_PATIENT_SERVICE_SECRET:?Run make env or scripts/env-secrets.sh}
     ports:
       - "127.0.0.1:${COMPACT_PORT:-8081}:8081"
     healthcheck:

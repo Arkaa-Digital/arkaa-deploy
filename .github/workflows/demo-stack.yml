@@ -155,5 +155,5 @@ jobs:
           PLATFORM_SRC: ../../arkaa-platform
           WEB_SRC: ../../arkaa-web
         run: |
-          cp .env.example .env
+          bash scripts/env-secrets.sh
           docker compose --env-file .env -f compose/dev.yml --profile demo build compact web

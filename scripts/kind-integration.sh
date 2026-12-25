@@ -22,7 +22,7 @@ CLUSTER=${KIND_CLUSTER:-arkaa-it}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 STATE="$ROOT/build/integration"
 cd "$ROOT"
-[ -f .env ] || cp .env.example .env
+bash scripts/env-secrets.sh
 compose=(docker compose --env-file .env -f compose/dev.yml)
 
 env_value() { sed -n "s/^$1=//p" .env | head -n 1; }
@@ -188,6 +188,8 @@ kubectl -n "$NS" create secret generic arkaa-compact-services --dry-run=client -
   --from-literal=SPRING_APPLICATION_JSON="$AUTH_SETTINGS" \
   --from-literal=JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=/etc/arkaa/trust/truststore.p12 -Djavax.net.ssl.trustStoreType=PKCS12 -Djavax.net.ssl.trustStorePassword=$TRUST_PASSWORD" \
   --from-literal=ARKAA_PATIENT_KEY_VERSION=it \
+  --from-literal=ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTID=arkaa-patient-service \
+  --from-literal=ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTSECRET="$(env_value ARKAA_PATIENT_SERVICE_SECRET)" \
   --from-literal=ARKAA_PATIENT_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=ARKAA_PATIENT_SEARCH_KEY="$(openssl rand -base64 32)" \
   | kubectl apply -f -
