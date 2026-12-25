@@ -8,10 +8,11 @@ param([Parameter(Position = 0)][ValidateSet('up', 'down', 'reset', 'status')][st
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-# Each stack gets its own random service secret when .env leaves it empty (CORE-045), as scripts/env-secrets.sh.
+# Each stack gets its own random service secret when .env leaves it empty or holds the old published
+# sample (CORE-045), as scripts/env-secrets.sh. Windows keeps .env private to the user profile.
 foreach ($name in @('ARKAA_PATIENT_SERVICE_SECRET')) {
     $envText = Get-Content .env -Raw
-    if ($envText -match "(?m)^$name=[^\s#]") { continue }
+    if ($envText -match "(?m)^$name=[^\s#]" -and $envText -notmatch "(?m)^$name=arkaa-dev-patient-service-secret\s*$") { continue }
     $bytes = New-Object byte[] 32
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     $value = -join ($bytes | ForEach-Object { $_.ToString('x2') })

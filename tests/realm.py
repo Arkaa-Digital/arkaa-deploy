@@ -310,6 +310,10 @@ class ServiceClientTest(unittest.TestCase):
             run()
             self.assertEqual(value(), "from-the-store")
             self.assertIn("DB_USER=arkaa", (tmp / ".env").read_text())
+            self.assertEqual((tmp / ".env").stat().st_mode & 0o777, 0o600)
+            (tmp / ".env").write_text("ARKAA_PATIENT_SERVICE_SECRET=arkaa-dev-patient-service-secret\n")
+            run()
+            self.assertRegex(value(), r"^[0-9a-f]{64}$", "the old published sample is replaced")
 
     def assert_rejected(self, change, message):
         realm = copy.deepcopy(self.realm)
