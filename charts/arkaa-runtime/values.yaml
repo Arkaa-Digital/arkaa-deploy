@@ -28,12 +28,20 @@ secrets:
   database: {name: arkaa-database}
   identity: {name: arkaa-identity}
   migration: {name: arkaa-migration-db}
-  # ARKAA_COMPACT_SERVICES_<SERVICE>_URL/_USERNAME/_PASSWORD, ARKAA_AUTH_FACILITY_KEY
-  # and ARKAA_PATIENT_* keys.
+  # ARKAA_COMPACT_SERVICES_<SERVICE>_URL/_USERNAME/_PASSWORD, ARKAA_AUTH_FACILITY_KEY,
+  # ARKAA_PATIENT_* keys, ARKAA_COMPACT_INTERNAL_TLS_KEY_STORE_PASSWORD and, for the document
+  # service in a distributed runtime, ARKAA_DOCUMENT_FACILITY_TEMPLATE_CONSUMER_DATASOURCE_URL/
+  # _USERNAME/_PASSWORD (the document_service_reference role; CORE-046). Without the consumer
+  # keys the facility template listener stays off.
   services: {name: arkaa-compact-services}
   # Optional trust store for a private CA (for example the identity directory of a test cluster),
   # mounted read-only at /etc/arkaa/trust; empty keeps the JVM's default trust.
   trust: {name: ""}
+  # Key store (keystore.p12) the compact runtime serves its internal routes with (CORE-046), issued
+  # by a throw-away CA for 127.0.0.1 and mounted read-only at /etc/arkaa/internal-tls. A compact
+  # runtime with the document service refuses to start without it; calls between services are
+  # never plain HTTP. Its password is the ARKAA_COMPACT_INTERNAL_TLS_KEY_STORE_PASSWORD key above.
+  internalTls: {name: ""}
 # Monthly audit_log partitions 12 months ahead (DEP-007), run with the migration credentials
 # from the Secret secrets.migration (PGHOST, PGDATABASE, PGUSER, PGPASSWORD). Enable it in the
 # one runtime that runs the migrations.

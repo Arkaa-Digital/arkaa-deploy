@@ -81,5 +81,14 @@ The auth service reads each tenant's account directory over HTTPS (`arkaa.auth.i
 passed as `SPRING_APPLICATION_JSON` in that Secret). When the directory uses a private CA, name a
 Secret holding the trust store in `secrets.trust.name`; it is mounted read-only at
 `/etc/arkaa/trust` and selected with `JAVA_TOOL_OPTIONS`. Left empty, the JVM's default trust stays.
+Calls between services are HTTPS-only (CORE-046). A compact runtime that hosts the document
+service needs a key store for its internal routes, issued by a throw-away CA for 127.0.0.1: name a
+Secret holding `keystore.p12` in `secrets.internalTls.name`; it is mounted read-only at
+`/etc/arkaa/internal-tls` and its password is `ARKAA_COMPACT_INTERNAL_TLS_KEY_STORE_PASSWORD` in
+the services Secret. Without it that runtime refuses to start. In a distributed runtime the
+document service's facility template listener runs only with its own database account for the
+`document_service_reference` role (`ARKAA_DOCUMENT_FACILITY_TEMPLATE_CONSUMER_DATASOURCE_URL`,
+`_USERNAME`, `_PASSWORD`); the patient service finds the document service through
+`ARKAA_PATIENT_DOCUMENT_SERVICE_URL` (an `https://` address).
 DEP-003 will point one Argo CD application per runtime at this chart and these
 values files.
