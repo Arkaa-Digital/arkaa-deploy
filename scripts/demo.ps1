@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 # Each stack gets its own random service secret when .env leaves it empty or holds the old published
-# sample (CORE-045), as scripts/env-secrets.sh. Windows keeps .env private to the user profile.
+# sample (CORE-045), as scripts/env-secrets.sh..
 foreach ($name in @('ARKAA_PATIENT_SERVICE_SECRET')) {
     $envText = Get-Content .env -Raw
     if ($envText -match "(?m)^$name=[^\s#]" -and $envText -notmatch "(?m)^$name=arkaa-dev-patient-service-secret\s*$") { continue }
