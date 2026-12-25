@@ -148,12 +148,14 @@ BEGIN
         SELECT gen_random_uuid(), demo_tenant, r.id, p.id, demo_user, demo_user
         FROM auth_service.role_master r
         JOIN auth_service.permission_master p ON p.tenant_id = r.tenant_id
-        -- Front office registers patients; the tenant admin holds the administration permissions
-        -- built so far, listed one by one, and no patient permission. A permission added later
+        -- Front office registers and exports patients; the tenant admin holds the administration
+        -- permissions built so far (audit log and exports included), listed one by one, and no
+        -- patient permission. A permission added later
         -- reaches nobody until it is listed here and in the realm (tests/realm.py checks both).
         WHERE r.tenant_id = demo_tenant
           AND ((r.code = 'FRONT_OFFICE'
-                AND p.code IN ('PAT.PATIENT.READ', 'PAT.PATIENT.CREATE', 'PAT.PATIENT.EDIT', 'PAT.CARD.PRINT'))
+                AND p.code IN ('PAT.PATIENT.READ', 'PAT.PATIENT.CREATE', 'PAT.PATIENT.EDIT', 'PAT.CARD.PRINT',
+                               'PAT.PATIENT.EXPORT'))
             OR (r.code = 'TENANT_ADMIN'
                 AND p.code IN (
                     'TEN.ORG.VIEW', 'TEN.FACILITY.MANAGE', 'TEN.PROFILE.EDIT', 'TEN.S03.VIEW',
@@ -161,7 +163,9 @@ BEGIN
                     'IAM.ROLE.VIEW', 'IAM.ROLE.EDIT', 'CFG.SETTINGS.VIEW', 'CFG.SETTINGS.EDIT',
                     'CFG.NUM.VIEW', 'CFG.NUM.EDIT', 'MDM.MASTER.VIEW', 'MDM.MASTER.EDIT',
                     'HUB.WORKFLOW.VIEW', 'HUB.EDITOR.EDIT', 'HUB.PIPELINE.PUBLISH', 'HUB.PIPELINE.RUN',
-                    'HUB.S03.VIEW', 'HUB.S04.VIEW', 'ADMIN.IDENTITY.READ', 'ADMIN.IDENTITY.MANAGE')))
+                    'HUB.S03.VIEW', 'HUB.S04.VIEW', 'ADMIN.IDENTITY.READ', 'ADMIN.IDENTITY.MANAGE',
+                    'AUD.LOG.VIEW', 'AUD.LOG.EXPORT', 'TEN.ORG.EXPORT', 'IAM.USER.EXPORT',
+                    'CFG.SETTINGS.EXPORT', 'CFG.NUM.EXPORT', 'MDM.MASTER.EXPORT', 'HUB.S03.EXPORT')))
         ON CONFLICT DO NOTHING;
         RAISE NOTICE 'seeded role_permission_map';
     ELSE

@@ -32,7 +32,8 @@ tenant ID `00000000-0000-4000-8000-000000000001`. Each seeded username matches
 its realm role, for example `doctor`, `tenant-admin`, or `patient`. Web shell access tokens also carry
 `facility_id` and a `permissions` map, which the platform services require: only `tenant-admin`
 (every administration permission built so far, tenant-wide: organisation, users and roles, settings,
-masters, number series, workflows, security) and `front-office` (patient permissions, Demo Hospital)
+masters, number series, workflows, security, audit log and exports) and `front-office` (patient
+permissions including export, Demo Hospital; no audit log)
 have them, through the `demo-hospital-*` subgroups, matching the demo seed. All seeded users
 have the dummy password `dev-only-password` (imported as a stored hash, so it predates the password
 rules below). The public `arkaa-dev` client accepts

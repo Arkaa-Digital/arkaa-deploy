@@ -89,5 +89,10 @@ DEP-017 gives the demo `tenant-admin` every administration permission built so f
 settings, masters, number series, workflows, identity settings) in the realm and the demo seed, so
 each built screen can be opened in the demo; `front-office` keeps the patient permissions only.
 Apply it to an existing demo with `reset`.
+DEP-018 adds the audit log (`AUD.LOG.VIEW`, `AUD.LOG.EXPORT`) and the administration export codes
+(`TEN.ORG.EXPORT`, `IAM.USER.EXPORT`, `CFG.SETTINGS.EXPORT`, `CFG.NUM.EXPORT`, `MDM.MASTER.EXPORT`,
+`HUB.S03.EXPORT`) to `tenant-admin`, and `PAT.PATIENT.EXPORT` to `front-office`, which gets no audit
+log permission. The integration smoke reads the smoke patient's history as the registrar (record
+VIEW grant) and expects its CREATE event; while the audit service is not served it warns instead.
 The tenant administrator's grant list sits on the `tenant-admin` user, not on its group: Keycloak keeps
 a group attribute in 255 characters and refuses the realm import above that (`tests/realm.py` checks it).
