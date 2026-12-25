@@ -128,9 +128,40 @@ def add_facility(page):
     # The submit button reads "Save facility" on the first screen and "Add facility" in the
     # rebuilt drawer (WEB-028); the last matching button is the one inside the form.
     page.get_by_role("dialog").get_by_role("button", name=re.compile(r"^(Save|Add) facility$")).last.click()
+    # The drawer closes only after the save succeeds; an open drawer is a refused save.
+    try:
+        expect(page.get_by_role("dialog")).to_have_count(0, timeout=TIMEOUT_MS)
+    except AssertionError as refused:
+        raise AssertionError(f"{name!r} not saved; {visible_problems(page)}") from refused
     rows = page.get_by_role("table", name="Facilities").get_by_role("row", name=re.compile(name))
-    expect(rows).to_be_visible(timeout=TIMEOUT_MS)
+    try:
+        expect(rows).to_be_visible(timeout=TIMEOUT_MS)
+    except AssertionError as missing:
+        raise AssertionError(f"{name!r} not listed; {visible_problems(page)}") from missing
     return name
+
+
+def visible_problems(page):
+    """What the screen showed when a step failed: open dialogs and visible alert or status text."""
+    dialogs = page.get_by_role("dialog")
+    open_dialogs = [dialogs.nth(i) for i in range(dialogs.count()) if dialogs.nth(i).is_visible()]
+    texts = []
+    for role in ("alert", "status"):
+        found = page.get_by_role(role)
+        for i in range(found.count()):
+            item = found.nth(i)
+            text = " ".join(item.inner_text().split()) if item.is_visible() else ""
+            if text:
+                texts.append(f"{role}: {text[:300]}")
+    shown = "; ".join(texts) if texts else "no alert or status text"
+    heading = page.get_by_role("heading", level=1)
+    title = heading.first.inner_text().strip() if heading.count() else "no page heading"
+    tables = page.get_by_role("table")
+    rows = sum(tables.nth(i).get_by_role("row").count() for i in range(tables.count()))
+    return (
+        f"page {urlparse(page.url).path or '/'} ({title}), {rows} table row(s), "
+        f"{len(open_dialogs)} dialog(s) open, {shown}"
+    )
 
 
 def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
@@ -237,6 +268,10 @@ def main(out):
         except Exception:
             page.screenshot(path=str(out / f"failed-{step.replace(' ', '-')}.png"), full_page=True)
             print(f"Integration smoke failed at: {step}", file=sys.stderr)
+            try:
+                print(f"Screen at failure: {visible_problems(page)}", file=sys.stderr)
+            except Exception as unreadable:  # keep the step's own failure on top
+                print(f"Screen at failure: not readable ({unreadable})", file=sys.stderr)
             raise
         finally:
             browser.close()
