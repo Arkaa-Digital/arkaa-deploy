@@ -59,6 +59,39 @@ def web_client_errors(realm):
     return errors
 
 
+SERVICE_CLIENTS = ("arkaa-patient-service",)  # CORE-045: one client per calling service
+SERVICE_TOKEN_SECONDS = 300  # arkaa-platform ServiceTokens.MAX_LIFETIME
+SECRET_PLACEHOLDER = re.compile(r"^\$\{[A-Z][A-Z0-9_]*\}$")
+
+
+def service_client_errors(client):
+    """A calling service's client: confidential, client credentials only, short tokens, no context."""
+    errors = []
+    expected = {
+        "enabled": True,
+        "publicClient": False,
+        "serviceAccountsEnabled": True,
+        "standardFlowEnabled": False,
+        "implicitFlowEnabled": False,
+        "directAccessGrantsEnabled": False,
+        "fullScopeAllowed": False,
+    }
+    for key, value in expected.items():
+        if client.get(key) is not value:
+            errors.append(f"{key} must be {value}")
+    if not SECRET_PLACEHOLDER.match(client.get("secret", "")):
+        errors.append("the secret must come from the secret settings, not the realm file")
+    lifespan = client.get("attributes", {}).get("access.token.lifespan", "")
+    if not lifespan.isdigit() or not 0 < int(lifespan) <= SERVICE_TOKEN_SECONDS:
+        errors.append(f"service tokens must live at most {SERVICE_TOKEN_SECONDS} seconds")
+    mappers = client.get("protocolMappers", [])
+    if [m.get("protocolMapper") for m in mappers] != ["oidc-audience-mapper"] or (
+        mappers[0].get("config", {}).get("included.custom.audience") != PLATFORM_AUDIENCE
+    ):
+        errors.append("service tokens carry only the platform audience, no tenant or user claims")
+    return errors
+
+
 TENANT_ADMIN_PERMISSIONS = (
     "TEN.ORG.VIEW",
     "TEN.FACILITY.MANAGE",
@@ -215,6 +248,46 @@ class WebClientTest(unittest.TestCase):
         realm = copy.deepcopy(self.realm)
         realm["clients"] = [c for c in realm["clients"] if c["clientId"] != "arkaa-web"]
         self.assertEqual(web_client_errors(realm), ["expected exactly one arkaa-web client"])
+
+
+class ServiceClientTest(unittest.TestCase):
+    def setUp(self):
+        self.realm = json.loads(REALM.read_text())
+
+    def client(self, realm, client_id="arkaa-patient-service"):
+        return next(c for c in realm["clients"] if c["clientId"] == client_id)
+
+    def test_each_calling_service_has_one_confidential_client(self):
+        for client_id in SERVICE_CLIENTS:
+            matching = [c for c in self.realm["clients"] if c["clientId"] == client_id]
+            self.assertEqual(len(matching), 1, client_id)
+            self.assertEqual(service_client_errors(matching[0]), [], client_id)
+
+    def test_the_secret_is_set_by_the_stack(self):
+        secret = self.client(self.realm)["secret"][2:-1]
+        compose = (REALM.parents[1] / "dev.yml").read_text()
+        self.assertIn(f"{secret}: ${{{secret}:?", compose)
+        self.assertIn(f"{secret}=", (REALM.parents[2] / ".env.example").read_text())
+
+    def assert_rejected(self, change, message):
+        realm = copy.deepcopy(self.realm)
+        change(self.client(realm))
+        self.assertTrue(any(message in e for e in service_client_errors(self.client(realm))), message)
+
+    def test_rejects_a_written_secret_and_user_flows(self):
+        self.assert_rejected(lambda c: c.update(secret="written-in-the-file"), "secret")
+        self.assert_rejected(lambda c: c.update(publicClient=True), "publicClient")
+        self.assert_rejected(lambda c: c.update(standardFlowEnabled=True), "standardFlow")
+        self.assert_rejected(lambda c: c.update(directAccessGrantsEnabled=True), "directAccess")
+        self.assert_rejected(lambda c: c.update(fullScopeAllowed=True), "fullScope")
+
+    def test_rejects_long_tokens_and_context_claims(self):
+        self.assert_rejected(lambda c: c["attributes"].update({"access.token.lifespan": "301"}), "300")
+        self.assert_rejected(lambda c: c["attributes"].pop("access.token.lifespan"), "300")
+        web = self.client(self.realm, "arkaa-web")
+        tenant = next(m for m in web["protocolMappers"] if m["name"] == "tenant_id")
+        self.assert_rejected(lambda c: c["protocolMappers"].append(tenant), "no tenant")
+        self.assert_rejected(lambda c: c.update(protocolMappers=[]), "platform audience")
 
 
 if __name__ == "__main__":
