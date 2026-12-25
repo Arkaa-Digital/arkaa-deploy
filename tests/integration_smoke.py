@@ -128,6 +128,11 @@ def add_facility(page):
     # The submit button reads "Save facility" on the first screen and "Add facility" in the
     # rebuilt drawer (WEB-028); the last matching button is the one inside the form.
     page.get_by_role("dialog").get_by_role("button", name=re.compile(r"^(Save|Add) facility$")).last.click()
+    # The drawer closes only after the save succeeds; an open drawer is a refused save.
+    try:
+        expect(page.get_by_role("dialog")).to_have_count(0, timeout=TIMEOUT_MS)
+    except AssertionError as refused:
+        raise AssertionError(f"{name!r} not saved; {visible_problems(page)}") from refused
     rows = page.get_by_role("table", name="Facilities").get_by_role("row", name=re.compile(name))
     try:
         expect(rows).to_be_visible(timeout=TIMEOUT_MS)
