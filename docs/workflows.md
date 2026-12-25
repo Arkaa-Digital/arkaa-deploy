@@ -8,7 +8,7 @@ enable workflow access for the calling repositories in its Actions settings.
 | Workflow | Behavior | Inputs and outputs |
 | --- | --- | --- |
 | `java-build` | Java 25, Maven dependency cache, and `verify`. Uses the Maven wrapper when present. | `working-directory` defaults to the repository root. |
-| `angular-build` | Node.js 24, dependency caching, locked install, tests without watch mode, optional scripts, and a production build. | `working-directory` defaults to the repository root. `package-manager` defaults to `npm`. `extra-scripts` defaults to an empty list. |
+| `angular-build` | Node.js 24, dependency caching, locked install, tests without watch mode, optional scripts, and a production build. When `e2e` is among the scripts and the job fails, Playwright's `test-results` (actual, expected and diff images) are kept as the `e2e-results` artifact for 3 days. | `working-directory` defaults to the repository root. `package-manager` defaults to `npm`. `extra-scripts` defaults to an empty list. |
 | `image-build` | Builds and pushes `ghcr.io/<owner>/<repo>:sha-<commit>`, with the repository path lowercased. | `context` and `dockerfile` default to `.` and `Dockerfile`. Optional `image-suffix` appends `-<suffix>` to the repository name. The `image` output includes the digest. |
 | `image-check` | Builds the image locally and scans it with the same HIGH/CRITICAL rule as `trivy-scan`. No registry login, no push, `contents: read` only. Use it on pull requests. | `context` and `dockerfile` default to `.` and `Dockerfile`. No outputs. |
 | `trivy-scan` | Fails on HIGH or CRITICAL image vulnerabilities, including findings without a fix. | Required `image` input is a GHCR digest reference. |
