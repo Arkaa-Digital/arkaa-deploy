@@ -60,7 +60,9 @@ jobs:
           "$RUNNER_TEMP/it/bin/python" -m playwright install --with-deps chromium
       - name: Unit test of the browser smoke steps
         working-directory: arkaa-deploy
-        run: '"$RUNNER_TEMP/it/bin/python" tests/integration_smoke_test.py'
+        run: |
+          "$RUNNER_TEMP/it/bin/python" tests/integration_smoke_test.py
+          "$RUNNER_TEMP/it/bin/python" tests/integration_smoke_problems_test.py
       - name: Start the integration cluster (runtime and shell on kind)
         working-directory: arkaa-deploy
         env:
