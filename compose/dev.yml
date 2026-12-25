@@ -162,7 +162,11 @@ services:
 
   web:
     profiles: ["demo"]
-    build: ${WEB_SRC:-../../arkaa-web}
+    # The demo configuration of the shell (WEB-032: adds the /kit gallery; production images never).
+    build:
+      context: ${WEB_SRC:-../../arkaa-web}
+      args:
+        ARKAA_BUILD: demo
     image: arkaa-web:demo
     depends_on:
       compact:

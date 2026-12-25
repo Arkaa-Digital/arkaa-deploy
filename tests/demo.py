@@ -56,6 +56,14 @@ class DemoProfileTest(unittest.TestCase):
         config = json.loads((ROOT / "compose/demo/config.json").read_text())
         self.assertEqual(config, {"authority": ISSUER, "clientId": "arkaa-web", "apiBaseUrl": "/api/"})
 
+    def test_web_shell_is_the_demo_build(self):
+        # WEB-032: only the demo image is built with ARKAA_BUILD=demo, which carries the /kit gallery.
+        build = service("web")["build"]
+        self.assertEqual(build["context"], "${WEB_SRC:-../../arkaa-web}")
+        self.assertEqual(build["args"], {"ARKAA_BUILD": "demo"})
+        for path in ROOT.glob("charts/**/*.yaml"):
+            self.assertNotIn("ARKAA_BUILD", path.read_text(), path)
+
     def test_ports_bind_to_localhost_only(self):
         for name in ("compact", "web"):
             for port in service(name).get("ports", []):
