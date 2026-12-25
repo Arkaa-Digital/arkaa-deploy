@@ -84,6 +84,23 @@ TENANT_ADMIN_PERMISSIONS = (
     "HUB.S04.VIEW",
     "ADMIN.IDENTITY.READ",
     "ADMIN.IDENTITY.MANAGE",
+    "AUD.LOG.VIEW",
+    "AUD.LOG.EXPORT",
+    "TEN.ORG.EXPORT",
+    "IAM.USER.EXPORT",
+    "CFG.SETTINGS.EXPORT",
+    "CFG.NUM.EXPORT",
+    "MDM.MASTER.EXPORT",
+    "HUB.S03.EXPORT",
+)
+
+# Front office registers, reads and exports patients; it holds no audit log permission (DEP-018).
+FRONT_OFFICE_PERMISSIONS = (
+    "PAT.PATIENT.READ",
+    "PAT.PATIENT.CREATE",
+    "PAT.PATIENT.EDIT",
+    "PAT.CARD.PRINT",
+    "PAT.PATIENT.EXPORT",
 )
 
 
@@ -100,9 +117,9 @@ class SeedTest(unittest.TestCase):
     def test_seed_grants_the_realm_lists_by_name(self):
         self.assertEqual(sorted(seed_grants("TENANT_ADMIN")), sorted(TENANT_ADMIN_PERMISSIONS))
         self.assertEqual(
-            sorted(seed_grants("FRONT_OFFICE")),
-            sorted(("PAT.PATIENT.READ", "PAT.PATIENT.CREATE", "PAT.PATIENT.EDIT", "PAT.CARD.PRINT")),
+            sorted(seed_grants("FRONT_OFFICE")), sorted(FRONT_OFFICE_PERMISSIONS)
         )
+        self.assertFalse([c for c in FRONT_OFFICE_PERMISSIONS if c.startswith("AUD.")])
         # No pattern grant: a permission added later reaches nobody until it is listed.
         self.assertNotIn("NOT LIKE", SEED.read_text())
 
@@ -175,19 +192,14 @@ class WebClientTest(unittest.TestCase):
     def test_grants_follow_the_demo_seed_and_least_privilege(self):
         # The tenant administrator reaches every administration screen built so far (organisation,
         # users and roles, settings, masters, number series, workflows, security); front office
-        # keeps the patient permissions only. Keep this list equal to compose/demo/seed.sql.
+        # keeps the patient permissions only, export included; the audit log is the administrator's. Keep this list equal to compose/demo/seed.sql.
         groups = {
             f"/test-tenant/{g['name']}": g["attributes"]
             for g in self.realm["groups"][0].get("subGroups", [])
         }
         expected = {
             "tenant-admin": {code: "TENANT" for code in TENANT_ADMIN_PERMISSIONS},
-            "front-office": {
-                "PAT.PATIENT.READ": "FACILITY",
-                "PAT.PATIENT.CREATE": "FACILITY",
-                "PAT.PATIENT.EDIT": "FACILITY",
-                "PAT.CARD.PRINT": "FACILITY",
-            },
+            "front-office": {code: "FACILITY" for code in FRONT_OFFICE_PERMISSIONS},
         }
         for user in self.realm["users"]:
             granted = [groups[g] for g in user.get("groups", []) if g in groups]
