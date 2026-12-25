@@ -76,7 +76,7 @@ class ChartSource(unittest.TestCase):
                 self.assertNotIn("kind: Secret", text)
                 self.assertNotRegex(text.lower(), r"password\s*:")
         values = yaml.safe_load((CHART / "values.yaml").read_text())
-        self.assertEqual(set(values["secrets"]), {"database", "identity", "migration", "services", "trust"})
+        self.assertEqual(set(values["secrets"]), {"database", "identity", "migration", "services", "trust", "internalTls"})
         for ref in values["secrets"].values():
             self.assertEqual(set(ref), {"name"})
 
@@ -152,6 +152,49 @@ class ChartSource(unittest.TestCase):
             self.assertTrue(mounts["trust"]["readOnly"])
             volumes = {v["name"]: v for v in spec["volumes"]}
             self.assertEqual(volumes["trust"]["secret"]["secretName"], "arkaa-trust")
+        finally:
+            shutil.rmtree(out)
+
+    @unittest.skipUnless(shutil.which("helm"), "helm not installed")
+    def test_internal_tls_key_store_is_mounted_read_only_only_when_named(self):
+        # CORE-046: the compact runtime serves its internal routes over TLS from a named key store;
+        # without one nothing is mounted or set, and a runtime with the document service refuses
+        # to start instead of using plain HTTP.
+        out = Path(tempfile.mkdtemp())
+        try:
+            self.assertEqual(render(ROOT / "customers" / "demo.yaml", out).returncode, 0)
+            values_file = sorted(out.glob("*.values.yaml"))[0]
+            values = yaml.safe_load(values_file.read_text())
+
+            def pod(*extra):
+                rendered = subprocess.run(
+                    ["helm", "template", values["name"], str(CHART), "-f", str(values_file), *extra],
+                    check=True, capture_output=True, text=True,
+                ).stdout
+                deployment = next(
+                    d for d in yaml.safe_load_all(rendered) if d and d["kind"] == "Deployment"
+                )
+                spec = deployment["spec"]["template"]["spec"]
+                return spec, spec["containers"][0]
+
+            spec, plain = pod()
+            self.assertNotIn("internal-tls", {m["name"] for m in plain["volumeMounts"]})
+            self.assertNotIn("env", plain)
+            spec, tls = pod("--set", "secrets.internalTls.name=arkaa-internal-tls")
+            mounts = {m["name"]: m for m in tls["volumeMounts"]}
+            self.assertEqual(mounts["internal-tls"]["mountPath"], "/etc/arkaa/internal-tls")
+            self.assertTrue(mounts["internal-tls"]["readOnly"])
+            volumes = {v["name"]: v for v in spec["volumes"]}
+            self.assertEqual(volumes["internal-tls"]["secret"]["secretName"], "arkaa-internal-tls")
+            self.assertEqual(
+                volumes["internal-tls"]["secret"]["items"], [{"key": "keystore.p12", "path": "keystore.p12"}]
+            )
+            env = {e["name"]: e for e in tls["env"]}
+            self.assertEqual(
+                env["ARKAA_COMPACT_INTERNAL_TLS_KEY_STORE"]["value"], "/etc/arkaa/internal-tls/keystore.p12"
+            )
+            # The password comes from the services Secret, never from the chart.
+            self.assertNotIn("ARKAA_COMPACT_INTERNAL_TLS_KEY_STORE_PASSWORD", env)
         finally:
             shutil.rmtree(out)
 

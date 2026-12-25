@@ -42,6 +42,13 @@ spec:
             - secretRef:
                 name: {{ .Values.secrets.services.name }}
                 optional: true
+          {{- if .Values.secrets.internalTls.name }}
+          env:
+            - name: ARKAA_COMPACT_INTERNAL_TLS_KEY_STORE
+              value: /etc/arkaa/internal-tls/keystore.p12
+            - name: ARKAA_COMPACT_INTERNAL_TLS_KEY_STORE_TYPE
+              value: PKCS12
+          {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -60,11 +67,21 @@ spec:
             {{- if .Values.secrets.trust.name }}
             - {name: trust, mountPath: /etc/arkaa/trust, readOnly: true}
             {{- end }}
+            {{- if .Values.secrets.internalTls.name }}
+            - {name: internal-tls, mountPath: /etc/arkaa/internal-tls, readOnly: true}
+            {{- end }}
       volumes:
         - {name: tmp, emptyDir: {}}
         {{- if .Values.secrets.trust.name }}
         - name: trust
           secret: {secretName: {{ .Values.secrets.trust.name }}}
+        {{- end }}
+        {{- if .Values.secrets.internalTls.name }}
+        - name: internal-tls
+          secret:
+            secretName: {{ .Values.secrets.internalTls.name }}
+            items:
+              - {key: keystore.p12, path: keystore.p12}
         {{- end }}
         {{- if eq .Values.profile "compact" }}
         - name: manifest
