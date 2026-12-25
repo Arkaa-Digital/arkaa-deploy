@@ -268,7 +268,10 @@ def main(out):
         except Exception:
             page.screenshot(path=str(out / f"failed-{step.replace(' ', '-')}.png"), full_page=True)
             print(f"Integration smoke failed at: {step}", file=sys.stderr)
-            print(f"Screen at failure: {visible_problems(page)}", file=sys.stderr)
+            try:
+                print(f"Screen at failure: {visible_problems(page)}", file=sys.stderr)
+            except Exception as unreadable:  # keep the step's own failure on top
+                print(f"Screen at failure: not readable ({unreadable})", file=sys.stderr)
             raise
         finally:
             browser.close()
