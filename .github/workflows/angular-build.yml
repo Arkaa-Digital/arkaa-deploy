@@ -91,3 +91,13 @@ jobs:
           else
             npm run build
           fi
+      - name: Keep the end-to-end results of a failed run
+        # Visual baselines differ slightly between hosts; the CI render of a failed screenshot test
+        # is the reference a new baseline is checked against. Synthetic test data only.
+        if: failure() && contains(format(' {0} ', inputs.extra-scripts), ' e2e ')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: e2e-results
+          path: ${{ inputs.working-directory }}/test-results
+          retention-days: 3
+          if-no-files-found: ignore
