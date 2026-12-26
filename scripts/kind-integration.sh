@@ -111,9 +111,11 @@ rm -rf "$TLS" && mkdir -p "$TLS"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$DIR_HOST" \
   -addext "subjectAltName=DNS:$DIR_HOST" -keyout "$TLS/tls.key" -out "$TLS/tls.crt" 2>/dev/null
 TRUST_PASSWORD=$(openssl rand -hex 16)
-docker run --rm --user "$(id -u):$(id -g)" -v "$TLS:/tls" eclipse-temurin:25-jre keytool -importcert -noprompt \
+# Store passwords reach keytool through the environment, never on a command line.
+STOREPASS="$TRUST_PASSWORD" docker run --rm -e STOREPASS --user "$(id -u):$(id -g)" -v "$TLS:/tls" \
+  eclipse-temurin:25-jre keytool -importcert -noprompt \
   -alias directory -file /tls/tls.crt -keystore /tls/truststore.p12 -storetype PKCS12 \
-  -storepass "$TRUST_PASSWORD" >/dev/null
+  -storepass:env STOREPASS >/dev/null
 kubectl -n "$NS" create secret tls keycloak-directory-tls --dry-run=client -o yaml \
   --cert="$TLS/tls.crt" --key="$TLS/tls.key" | kubectl apply -f -
 kubectl -n "$NS" create secret generic arkaa-trust --dry-run=client -o yaml \
@@ -123,7 +125,9 @@ server {
   listen 8443 ssl;
   ssl_certificate /etc/tls/tls.crt;
   ssl_certificate_key /etc/tls/tls.key;
-  location / { proxy_pass http://$KC_IP:8080; proxy_set_header Host \$host; }
+  # Keycloak names the issuer after the Host it is asked on, so the front asks with the realm's
+  # own address: service tokens fetched here (DEP-020) carry the issuer every service checks.
+  location / { proxy_pass http://$KC_IP:8080; proxy_set_header Host $KC_IP:8080; }
 }
 EOF
 kubectl -n "$NS" apply -f - <<EOF
@@ -165,20 +169,28 @@ DIR_CLIENT=$(kcadm get clients -r arkaa-dev -q clientId=arkaa-directory --fields
 kcadm update "clients/$DIR_CLIENT" -r arkaa-dev -s "secret=$DIR_SECRET"
 kcadm add-roles -r arkaa-dev --uusername service-account-arkaa-directory \
   --cclientid realm-management --rolename view-users
-# arkaa.auth.* reaches the auth service of the compact runtime only as named properties, so the
-# auth settings travel as SPRING_APPLICATION_JSON (realm keyed by the demo tenant of the seed).
-AUTH_SETTINGS=$("$PYTHON" -c 'import json, sys
-url, secret, key = sys.argv[1:]
-print(json.dumps({"arkaa": {"auth": {"facility-key": key, "identity": {
-    "actor": "0190a000-0000-7000-8000-0000000000a0",
-    "realms": {"00000000-0000-4000-8000-000000000001": {
-        "accounts": url + "/admin/realms/arkaa-dev/users/",
-        "token": url + "/realms/arkaa-dev/protocol/openid-connect/token",
-        "client-id": "arkaa-directory", "client-secret": secret}}}}}}))' \
-  "$DIR_URL" "$DIR_SECRET" "$FACILITY_KEY")
+# arkaa.<service>.* reaches a service of the compact runtime only as named properties, so the
+# auth directory settings and the service credentials the patient, organisation and auth services
+# check export ids with (DEP-020) travel as SPRING_APPLICATION_JSON; secrets through the environment.
+AUTH_SETTINGS=$(ARKAA_DIRECTORY_SECRET="$DIR_SECRET" ARKAA_FACILITY_KEY="$FACILITY_KEY" \
+  ARKAA_PATIENT_SERVICE_SECRET="$(env_value ARKAA_PATIENT_SERVICE_SECRET)" \
+  ARKAA_ORGANISATION_SERVICE_SECRET="$(env_value ARKAA_ORGANISATION_SERVICE_SECRET)" \
+  ARKAA_AUTH_SERVICE_SECRET="$(env_value ARKAA_AUTH_SERVICE_SECRET)" \
+  "$PYTHON" scripts/compact_settings.py "$DIR_URL")
+
+# Calls between the services of the compact runtime are HTTPS-only (CORE-046): a throw-away key
+# store for 127.0.0.1 on each run, mounted from arkaa-internal-tls. Without it the services refuse
+# every export id (no audit address), never fall back to plain HTTP.
+INTERNAL_PASSWORD=$(openssl rand -hex 16)
+STOREPASS="$INTERNAL_PASSWORD" docker run --rm -e STOREPASS --user "$(id -u):$(id -g)" -v "$TLS:/tls" \
+  eclipse-temurin:25-jre keytool -genkeypair \
+  -alias compact-internal -keyalg EC -groupname secp256r1 -dname CN=127.0.0.1 -ext SAN=ip:127.0.0.1 \
+  -validity 2 -storetype PKCS12 -keystore /tls/internal.p12 -storepass:env STOREPASS >/dev/null
+kubectl -n "$NS" create secret generic arkaa-internal-tls --dry-run=client -o yaml \
+  --from-file=keystore.p12="$TLS/internal.p12" | kubectl apply -f -
 
 services=()
-for service in AUTH ORGANISATION CONFIGURATION WORKFLOW PATIENT; do
+for service in AUDIT AUTH ORGANISATION CONFIGURATION WORKFLOW PATIENT; do
   services+=(--from-literal="ARKAA_COMPACT_SERVICES_${service}_URL=jdbc:postgresql://$PG_IP:5432/arkaa"
     --from-literal="ARKAA_COMPACT_SERVICES_${service}_USERNAME=$DB_USER"
     --from-literal="ARKAA_COMPACT_SERVICES_${service}_PASSWORD=$DB_PASSWORD")
@@ -188,8 +200,7 @@ kubectl -n "$NS" create secret generic arkaa-compact-services --dry-run=client -
   --from-literal=SPRING_APPLICATION_JSON="$AUTH_SETTINGS" \
   --from-literal=JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=/etc/arkaa/trust/truststore.p12 -Djavax.net.ssl.trustStoreType=PKCS12 -Djavax.net.ssl.trustStorePassword=$TRUST_PASSWORD" \
   --from-literal=ARKAA_PATIENT_KEY_VERSION=it \
-  --from-literal=ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTID=arkaa-patient-service \
-  --from-literal=ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTSECRET="$(env_value ARKAA_PATIENT_SERVICE_SECRET)" \
+  --from-literal=ARKAA_COMPACT_INTERNAL_TLS_KEY_STORE_PASSWORD="$INTERNAL_PASSWORD" \
   --from-literal=ARKAA_PATIENT_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=ARKAA_PATIENT_SEARCH_KEY="$(openssl rand -base64 32)" \
   | kubectl apply -f -
@@ -200,13 +211,14 @@ for values in "$STATE"/render/*.values.yaml; do
   name=$(field "$values" name)
   RUNTIMES+=("$name")
   helm upgrade --install "$name" charts/arkaa-runtime -n "$NS" -f "$values" --set image=arkaa-platform:demo \
-    --set secrets.trust.name=arkaa-trust
+    --set secrets.trust.name=arkaa-trust --set secrets.internalTls.name=arkaa-internal-tls
 done
-# The smoke path runs on the live services: facility selection (auth), facilities (organisation)
-# and patient registration (patients); other screens keep their in-memory adapters here.
+# The smoke path runs on the live services: facility selection (auth), facilities (organisation),
+# patient registration (patients), record history and export registration (audit); other screens
+# keep their in-memory adapters here.
 helm upgrade --install arkaa-web charts/arkaa-web -n "$NS" -f "$STATE/render/web/shell.values.yaml" \
   --set image=arkaa-web:demo --set config.authority="$REALM" --set config.apiBaseUrl=/api/ \
-  --set-json 'config.liveApis=["auth","organisation","patients"]'
+  --set-json 'config.liveApis=["auth","organisation","patients","audit"]'
 
 for name in "${RUNTIMES[@]}" arkaa-web; do
   if ! kubectl -n "$NS" rollout status "deployment/$name" --timeout=420s; then
@@ -224,15 +236,20 @@ PLATFORM_DIR=$(cd compose && cd "${PLATFORM_SRC:-../../arkaa-platform}" && pwd)
 # this cluster connects every service with the dev account.
 "${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d arkaa -c \
   "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'patient_service_app') THEN CREATE ROLE patient_service_app NOLOGIN; END IF; END \$\$;"
-for schema in configuration_service organisation_service auth_service workflow_service patient_service; do
+for schema in audit_service configuration_service organisation_service auth_service workflow_service patient_service; do
   sql=$(find "$PLATFORM_DIR/services" -path "*/src/main/resources/db/migration/$schema" -type d | head -n 1)
   [ -n "$sql" ] || continue
   echo "Migrating $schema"
+  # As the platform's ServiceMigrations: every service but audit also gets the change capture
+  # (audit_pending and its triggers), which the audit service relays into the audit log (CORE-048).
+  locations=filesystem:/sql/platform,filesystem:/sql/service
+  [ "$schema" = audit_service ] || locations="$locations,filesystem:/sql/capture"
   docker run --rm --network kind \
     -v "$PLATFORM_DIR/platform-starter/src/main/resources/db/migration/platform:/sql/platform:ro" \
+    -v "$PLATFORM_DIR/platform-starter/src/main/resources/db/capture:/sql/capture:ro" \
     -v "$sql:/sql/service:ro" \
     flyway/flyway:12.4.0 -url="jdbc:postgresql://$PG_IP:5432/arkaa" -user="$DB_USER" -password="$DB_PASSWORD" \
-    -defaultSchema="$schema" -schemas="$schema" -locations=filesystem:/sql/platform,filesystem:/sql/service migrate
+    -defaultSchema="$schema" -schemas="$schema" -locations="$locations" migrate
 done
 
 echo "Loading the demo seed (synthetic tenant, facilities, number series)"

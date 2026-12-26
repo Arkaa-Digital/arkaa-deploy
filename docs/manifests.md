@@ -71,7 +71,7 @@ named by `secrets.database.name` (default `arkaa-database`) and
 `secrets.identity.name` (default `arkaa-identity`), and loads them with `envFrom`.
 A runtime with profile `compact` also loads `secrets.services.name` (default
 `arkaa-compact-services`): one database account per hosted service
-(`ARKAA_COMPACT_SERVICES_<SERVICE>_URL`, `_USERNAME`, `_PASSWORD` for `AUTH`,
+(`ARKAA_COMPACT_SERVICES_<SERVICE>_URL`, `_USERNAME`, `_PASSWORD` for `AUDIT`, `AUTH`,
 `ORGANISATION`, `CONFIGURATION`, `WORKFLOW` and `PATIENT`), the facility token signing key of
 the auth service (`ARKAA_AUTH_FACILITY_KEY`, 32 bytes in Base64) and the patient identifier keys
 (`ARKAA_PATIENT_KEY_VERSION`, `ARKAA_PATIENT_ENCRYPTION_KEY`, `ARKAA_PATIENT_SEARCH_KEY`, 32 bytes
@@ -90,5 +90,16 @@ document service's facility template listener runs only with its own database ac
 `document_service_reference` role (`ARKAA_DOCUMENT_FACILITY_TEMPLATE_CONSUMER_DATASOURCE_URL`,
 `_USERNAME`, `_PASSWORD`); the patient service finds the document service through
 `ARKAA_PATIENT_DOCUMENT_SERVICE_URL` (an `https://` address).
+Settings the compact runtime hands to one service only (`arkaa.<service>.*`) must be named
+properties, so they travel as `SPRING_APPLICATION_JSON` in the services Secret; plain
+environment variables do not reach a hosted service. The patient, organisation and auth services
+check every export id with the audit service (CORE-049) using their own service credential
+(`arkaa.<service>.service-credentials.token-endpoint`, an `https://` token endpoint whose tokens
+carry the issuer the services check, `client-id` `arkaa-<service>-service`, `secret`); the audit
+service relays captured record changes for the tenants named in `arkaa.audit.identity.realms`
+from the schemas in `arkaa.audit.producers`, and reads actor names with the same read-only
+directory client (view-users) as the auth service. Without a credential, the internal TLS key store or
+the audit module, every export id is refused (fail closed). The integration stack builds these
+with `scripts/compact_settings.py` (secrets from the environment only).
 DEP-003 will point one Argo CD application per runtime at this chart and these
 values files.

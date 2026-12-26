@@ -283,9 +283,9 @@ class ServiceClientTest(unittest.TestCase):
         secret = self.client(self.realm)["secret"][2:-1]
         compose = (REALM.parents[1] / "dev.yml").read_text()
         self.assertIn(f"{secret}: ${{{secret}:?", compose)
-        # The compact runtime gets the same secret, only from the settings.
-        self.assertIn(f"ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTSECRET: ${{{secret}:?", compose)
-        self.assertIn("ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTID: arkaa-patient-service", compose)
+        # Names the platform does not read are not handed out (DEP-020): the integration stack
+        # passes the service credentials as named settings (scripts/compact_settings.py).
+        self.assertNotIn("DOCUMENTSERVICE", compose)
         # The example ships no working credential.
         example = (REALM.parents[2] / ".env.example").read_text()
         self.assertRegex(example, rf"(?m)^{secret}=$")

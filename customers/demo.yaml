@@ -14,4 +14,4 @@ web:
 runtimes:
   - name: compact
     image: ghcr.io/arkaa-digital/arkaa-platform:0.1.0
-    modules: [TEN, IAM, CFG, NUM, MDM, PAT, HUB]
+    modules: [AUD, TEN, IAM, CFG, NUM, MDM, PAT, HUB]
