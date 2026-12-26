@@ -205,13 +205,32 @@ kubectl -n "$NS" create secret generic arkaa-compact-services --dry-run=client -
   --from-literal=ARKAA_PATIENT_SEARCH_KEY="$(openssl rand -base64 32)" \
   | kubectl apply -f -
 
+# Schemas as on a customer server (CORE-051, DEP-022): the administrator provisions the service
+# schemas and roles, the runtime chart's pre-install Job migrates each schema of the manifest as
+# that schema's owner role with the runtime image, and provisioning runs again once the runtime is
+# up to grant the application roles their new tables. This throw-away cluster uses the dev account
+# (a superuser, so a member of every owner role) as the migration login; customer servers use a
+# login in the owner roles only.
+PLATFORM_DIR=$(cd compose && cd "${PLATFORM_SRC:-../../arkaa-platform}" && pwd)
+provision() {
+  "${compose[@]}" exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U "$DB_USER" -d arkaa \
+    <"$PLATFORM_DIR/config/provision-service-schemas.sql"
+}
+echo "Provisioning the service schemas"
+provision
+# The migration login reaches its Secret through a file descriptor, never a command line.
+kubectl -n "$NS" create secret generic arkaa-schema-migration --dry-run=client -o yaml \
+  --from-env-file=<(printf 'ARKAA_COMPACT_MIGRATION_URL=%s\nARKAA_COMPACT_MIGRATION_USERNAME=%s\nARKAA_COMPACT_MIGRATION_PASSWORD=%s\n' \
+    "jdbc:postgresql://$PG_IP:5432/arkaa" "$DB_USER" "$DB_PASSWORD") | kubectl apply -f -
+
 echo "Installing the runtime and web charts"
 RUNTIMES=()
 for values in "$STATE"/render/*.values.yaml; do
   name=$(field "$values" name)
   RUNTIMES+=("$name")
   helm upgrade --install "$name" charts/arkaa-runtime -n "$NS" -f "$values" --set image=arkaa-platform:demo \
-    --set secrets.trust.name=arkaa-trust --set secrets.internalTls.name=arkaa-internal-tls
+    --set secrets.trust.name=arkaa-trust --set secrets.internalTls.name=arkaa-internal-tls \
+    --set migrations.enabled=true
 done
 # The smoke path runs on the live services: facility selection (auth), facilities (organisation),
 # patient registration (patients), record history and export registration (audit); other screens
@@ -228,27 +247,7 @@ for name in "${RUNTIMES[@]}" arkaa-web; do
   fi
 done
 
-# Schemas as on a customer server (CORE-051): the administrator provisions the service schemas
-# and roles, the runtime image migrates each schema of its manifest as that schema's owner role
-# (one-shot migration mode, serving nothing), and provisioning runs again to grant the
-# application roles their tables. This throw-away cluster uses the dev account (a superuser, so a
-# member of every owner role) as the migration login; customer servers use a login in the owner
-# roles only.
-PLATFORM_DIR=$(cd compose && cd "${PLATFORM_SRC:-../../arkaa-platform}" && pwd)
-provision() {
-  "${compose[@]}" exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U "$DB_USER" -d arkaa \
-    <"$PLATFORM_DIR/config/provision-service-schemas.sql"
-}
-echo "Provisioning the service schemas"
-provision
-echo "Migrating the service schemas with the runtime image"
-# Settings through the environment only, never on a command line.
-ARKAA_COMPACT_MIGRATE=true ARKAA_COMPACT_MANIFEST=/etc/arkaa/compact/customer.yaml \
-  ARKAA_COMPACT_MIGRATION_URL="jdbc:postgresql://$PG_IP:5432/arkaa" \
-  ARKAA_COMPACT_MIGRATION_USERNAME="$DB_USER" ARKAA_COMPACT_MIGRATION_PASSWORD="$DB_PASSWORD" \
-  docker run --rm --network kind -v "$(realpath "$MANIFEST"):/etc/arkaa/compact/customer.yaml:ro" \
-  -e ARKAA_COMPACT_MIGRATE -e ARKAA_COMPACT_MANIFEST -e ARKAA_COMPACT_MIGRATION_URL \
-  -e ARKAA_COMPACT_MIGRATION_USERNAME -e ARKAA_COMPACT_MIGRATION_PASSWORD arkaa-platform:demo
+echo "Provisioning the service schemas for their new tables"
 provision
 
 echo "Loading the demo seed (synthetic tenant, facilities, number series)"

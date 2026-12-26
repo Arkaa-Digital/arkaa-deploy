@@ -1,0 +1,70 @@
+{{- if and .Values.migrations.enabled (eq .Values.profile "compact") }}
+# DEP-022: the runtime image migrates the schema of every service in its manifest (CORE-051) as
+# each schema's owner role, before the runtime starts on install and upgrade. A failed Job stops
+# the release. The migration login comes only from its own Secret, never a service's Secret.
+# The manifest is a hook resource too, since hooks run before the release's own ConfigMaps exist.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.name }}-migration-manifest
+  labels:
+    {{- include "arkaa-runtime.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  {{- include "arkaa-runtime.compactManifest" . | nindent 2 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Values.name }}-schema-migration
+  labels:
+    {{- include "arkaa-runtime.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    # Kept after success so its log shows what was migrated; replaced by the next release.
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ .Values.migrations.timeoutSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "arkaa-runtime.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: schema-migration
+          image: {{ .Values.image | quote }}
+          env:
+            - name: ARKAA_COMPACT_MIGRATE
+              value: "true"
+            - name: ARKAA_COMPACT_MANIFEST
+              value: /etc/arkaa/compact/customer.yaml
+          # ARKAA_COMPACT_MIGRATION_URL, _USERNAME and _PASSWORD only.
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secrets.schemaMigration.name }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            {{- toYaml .Values.migrations.resources | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: manifest, mountPath: /etc/arkaa/compact, readOnly: true}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - name: manifest
+          configMap: {name: {{ .Values.name }}-migration-manifest}
+{{- end }}
