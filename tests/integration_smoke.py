@@ -15,6 +15,7 @@ the patient service (CORE-019), the run shows a CI warning and DEP-004 stays ope
 Usage: python tests/integration_smoke.py <output folder for the failure screenshot>
 """
 
+import json
 import os
 import re
 import sys
@@ -81,7 +82,8 @@ def export_page(page, base, request, entity, module, read):
     user (the shell's own token and scope headers), then reads one list page through `read(headers)`
     with that export id: the serving service checks the id with the audit service using its own
     service credential and answers 200. The same page with an unknown export id is refused with 403
-    and no rows (fail closed). Returns None while the audit service is not served."""
+    and no rows (fail closed). Returns None while the audit service is not served, else the served
+    and the refused export ids, which tests/export_records.py looks up in the database."""
     sent = request.all_headers()
     headers = {k: v for k, v in sent.items() if k.lower() in SCOPE_HEADERS}
     registration = page.request.post(
@@ -104,10 +106,11 @@ def export_page(page, base, request, entity, module, read):
     assert export_id, f"{entity} export registration returned no export id"
     served = read({**headers, "x-export-id": export_id})
     assert served.status == 200, f"{entity} export page answered {served.status}"
-    refused = read({**headers, "x-export-id": str(uuid.uuid4())})
+    unknown = str(uuid.uuid4())
+    refused = read({**headers, "x-export-id": unknown})
     assert refused.status == 403, f"{entity} page with an unknown export id answered {refused.status}"
     assert "items" not in refused.text(), f"{entity} page with an unknown export id carried rows"
-    return True
+    return {"served": export_id, "refused": unknown}
 
 
 def export_patients(page, base, request):
@@ -123,6 +126,18 @@ def export_patients(page, base, request):
             headers={**headers, "idempotency-key": str(uuid.uuid4())},
             data={"searchType": "ALL", "limit": 1},
         ),
+    )
+
+
+def export_users(page, base, request):
+    """One page of the tenant's user directory under an export id (IAM.USER.EXPORT, CORE-050)."""
+    return export_page(
+        page,
+        base,
+        request,
+        "USER",
+        "IAM",
+        lambda headers: page.request.get(f"{base}/api/v1/identity/users?size=1", headers=headers),
     )
 
 
@@ -318,6 +333,20 @@ def register_as_front_office(browser, out):
         context.close()
 
 
+def record_exports(out, exports):
+    """Writes the export ids of this run for tests/export_records.py (ids only, no row data)."""
+    done = {entity: ids for entity, ids in exports.items() if ids}
+    if done:
+        (out / "exports.json").write_text(
+            json.dumps(
+                {
+                    "served": {entity: ids["served"] for entity, ids in done.items()},
+                    "refused": {entity: ids["refused"] for entity, ids in done.items()},
+                }
+            )
+        )
+
+
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
@@ -332,6 +361,7 @@ def main(out):
         )
         step = "sign in"
         facilities_exported = None
+        users_exported = None
         try:
             sign_in(page)
             step = "choose facility"
@@ -341,6 +371,8 @@ def main(out):
             step = "export facilities"
             assert listed, "the Organisation screen did not read GET /api/organisation/v1/facilities"
             facilities_exported = export_facilities(page, SHELL.rstrip("/"), listed[-1])
+            step = "export users"
+            users_exported = export_users(page, SHELL.rstrip("/"), listed[-1])
             step = "register patient"
             patient = register_as_front_office(browser, out)
         except Exception:
@@ -354,6 +386,14 @@ def main(out):
         finally:
             browser.close()
     print(f"Integration smoke: signed in as {USER}, added facility {name!r}")
+    record_exports(
+        out,
+        {
+            "FACILITY": facilities_exported,
+            "USER": users_exported,
+            "PATIENT": patient and patient.export,
+        },
+    )
     if facilities_exported is None:
         print(
             "::warning title=Integration smoke::Facility export not checked yet: the audit service "
@@ -361,6 +401,8 @@ def main(out):
         )
     else:
         print("Integration smoke: exported facilities under an export id; an unknown id was refused")
+    if users_exported is not None:
+        print("Integration smoke: exported users under an export id; an unknown id was refused")
     # Shown as a warning on the CI run so the missing part stays visible until it is on main.
     if patient is None:
         print(

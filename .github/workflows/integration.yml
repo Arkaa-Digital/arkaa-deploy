@@ -63,6 +63,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/it/bin/python" tests/integration_smoke_test.py
           "$RUNNER_TEMP/it/bin/python" tests/integration_smoke_problems_test.py
+          "$RUNNER_TEMP/it/bin/python" tests/export_records_test.py
       - name: Start the integration cluster (runtime and shell on kind)
         working-directory: arkaa-deploy
         env:
@@ -73,6 +74,9 @@ jobs:
       - name: Sign in, add a facility and register a patient in the browser
         working-directory: arkaa-deploy
         run: '"$RUNNER_TEMP/it/bin/python" tests/integration_smoke.py "$RUNNER_TEMP/integration"'
+      - name: Each served export is recorded under its export id
+        working-directory: arkaa-deploy
+        run: '"$RUNNER_TEMP/it/bin/python" tests/export_records.py "$RUNNER_TEMP/integration"'
       - name: Keep the failure screenshot
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
