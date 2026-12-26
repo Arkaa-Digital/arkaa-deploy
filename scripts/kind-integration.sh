@@ -111,9 +111,11 @@ rm -rf "$TLS" && mkdir -p "$TLS"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$DIR_HOST" \
   -addext "subjectAltName=DNS:$DIR_HOST" -keyout "$TLS/tls.key" -out "$TLS/tls.crt" 2>/dev/null
 TRUST_PASSWORD=$(openssl rand -hex 16)
-docker run --rm --user "$(id -u):$(id -g)" -v "$TLS:/tls" eclipse-temurin:25-jre keytool -importcert -noprompt \
+# Store passwords reach keytool through the environment, never on a command line.
+STOREPASS="$TRUST_PASSWORD" docker run --rm -e STOREPASS --user "$(id -u):$(id -g)" -v "$TLS:/tls" \
+  eclipse-temurin:25-jre keytool -importcert -noprompt \
   -alias directory -file /tls/tls.crt -keystore /tls/truststore.p12 -storetype PKCS12 \
-  -storepass "$TRUST_PASSWORD" >/dev/null
+  -storepass:env STOREPASS >/dev/null
 kubectl -n "$NS" create secret tls keycloak-directory-tls --dry-run=client -o yaml \
   --cert="$TLS/tls.crt" --key="$TLS/tls.key" | kubectl apply -f -
 kubectl -n "$NS" create secret generic arkaa-trust --dry-run=client -o yaml \
@@ -180,9 +182,10 @@ AUTH_SETTINGS=$(ARKAA_DIRECTORY_SECRET="$DIR_SECRET" ARKAA_FACILITY_KEY="$FACILI
 # store for 127.0.0.1 on each run, mounted from arkaa-internal-tls. Without it the services refuse
 # every export id (no audit address), never fall back to plain HTTP.
 INTERNAL_PASSWORD=$(openssl rand -hex 16)
-docker run --rm --user "$(id -u):$(id -g)" -v "$TLS:/tls" eclipse-temurin:25-jre keytool -genkeypair \
+STOREPASS="$INTERNAL_PASSWORD" docker run --rm -e STOREPASS --user "$(id -u):$(id -g)" -v "$TLS:/tls" \
+  eclipse-temurin:25-jre keytool -genkeypair \
   -alias compact-internal -keyalg EC -groupname secp256r1 -dname CN=127.0.0.1 -ext SAN=ip:127.0.0.1 \
-  -validity 2 -storetype PKCS12 -keystore /tls/internal.p12 -storepass "$INTERNAL_PASSWORD" >/dev/null
+  -validity 2 -storetype PKCS12 -keystore /tls/internal.p12 -storepass:env STOREPASS >/dev/null
 kubectl -n "$NS" create secret generic arkaa-internal-tls --dry-run=client -o yaml \
   --from-file=keystore.p12="$TLS/internal.p12" | kubectl apply -f -
 

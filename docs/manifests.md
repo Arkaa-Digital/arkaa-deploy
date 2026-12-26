@@ -97,7 +97,8 @@ check every export id with the audit service (CORE-049) using their own service 
 (`arkaa.<service>.service-credentials.token-endpoint`, an `https://` token endpoint whose tokens
 carry the issuer the services check, `client-id` `arkaa-<service>-service`, `secret`); the audit
 service relays captured record changes for the tenants named in `arkaa.audit.identity.realms`
-from the schemas in `arkaa.audit.producers`. Without a credential, the internal TLS key store or
+from the schemas in `arkaa.audit.producers`, and reads actor names with the same read-only
+directory client (view-users) as the auth service. Without a credential, the internal TLS key store or
 the audit module, every export id is refused (fail closed). The integration stack builds these
 with `scripts/compact_settings.py` (secrets from the environment only).
 DEP-003 will point one Argo CD application per runtime at this chart and these
