@@ -28,6 +28,8 @@ services:
       KC_HEALTH_ENABLED: "true"
       # Service client secrets (CORE-045): only from .env or the secret store, never in the realm file.
       ARKAA_PATIENT_SERVICE_SECRET: ${ARKAA_PATIENT_SERVICE_SECRET:?Set ARKAA_PATIENT_SERVICE_SECRET in .env}
+      ARKAA_ORGANISATION_SERVICE_SECRET: ${ARKAA_ORGANISATION_SERVICE_SECRET:?Set ARKAA_ORGANISATION_SERVICE_SECRET in .env}
+      ARKAA_AUTH_SERVICE_SECRET: ${ARKAA_AUTH_SERVICE_SECRET:?Set ARKAA_AUTH_SERVICE_SECRET in .env}
     ports:
       - "127.0.0.1:${KEYCLOAK_PORT:-8080}:8080"
     volumes:

@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f .env ] || cp .env.example .env
 chmod 600 .env
-for name in ARKAA_PATIENT_SERVICE_SECRET; do
+for name in ARKAA_PATIENT_SERVICE_SECRET ARKAA_ORGANISATION_SERVICE_SECRET ARKAA_AUTH_SERVICE_SECRET; do
   if grep -q "^$name=[^[:space:]#]" .env && ! grep -qx "$name=arkaa-dev-patient-service-secret" .env; then
     continue
   fi

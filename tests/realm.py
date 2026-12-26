@@ -62,7 +62,8 @@ def web_client_errors(realm):
     return errors
 
 
-SERVICE_CLIENTS = ("arkaa-patient-service",)  # CORE-045: one client per calling service
+# CORE-045: one client per calling service; organisation and auth check export ids (DEP-020).
+SERVICE_CLIENTS = ("arkaa-patient-service", "arkaa-organisation-service", "arkaa-auth-service")
 SERVICE_TOKEN_SECONDS = 300  # arkaa-platform ServiceTokens.MAX_LIFETIME
 SECRET_PLACEHOLDER = re.compile(r"^\$\{[A-Z][A-Z0-9_]*\}$")
 
@@ -288,6 +289,21 @@ class ServiceClientTest(unittest.TestCase):
         # The example ships no working credential.
         example = (REALM.parents[2] / ".env.example").read_text()
         self.assertRegex(example, rf"(?m)^{secret}=$")
+
+    def test_every_service_client_secret_comes_only_from_the_settings(self):
+        root = REALM.parents[2]
+        compose = (REALM.parents[1] / "dev.yml").read_text()
+        example = (root / ".env.example").read_text()
+        generator = (root / "scripts/env-secrets.sh").read_text()
+        windows = (root / "scripts/demo.ps1").read_text()
+        for client_id in SERVICE_CLIENTS:
+            secret = self.client(self.realm, client_id)["secret"]
+            self.assertRegex(secret, SECRET_PLACEHOLDER, client_id)
+            name = secret[2:-1]
+            self.assertIn(f"{name}: ${{{name}:?", compose, client_id)
+            self.assertRegex(example, rf"(?m)^{name}=$", client_id)
+            self.assertRegex(generator, rf"(?m)^for name in .*\b{name}\b", client_id)
+            self.assertIn(f"'{name}'", windows, client_id)
 
     def test_each_stack_generates_its_own_secret(self):
         root = REALM.parents[2]
