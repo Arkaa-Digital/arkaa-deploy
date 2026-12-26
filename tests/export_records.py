@@ -19,6 +19,7 @@ from pathlib import Path
 TABLES = {
     "FACILITY": "organisation_service.organisation_access",
     "PATIENT": "patient_service.patient_access",
+    "USER": "auth_service.user_access",
 }
 
 

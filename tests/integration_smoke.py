@@ -129,6 +129,18 @@ def export_patients(page, base, request):
     )
 
 
+def export_users(page, base, request):
+    """One page of the tenant's user directory under an export id (IAM.USER.EXPORT, CORE-050)."""
+    return export_page(
+        page,
+        base,
+        request,
+        "USER",
+        "IAM",
+        lambda headers: page.request.get(f"{base}/api/v1/identity/users?size=1", headers=headers),
+    )
+
+
 def export_facilities(page, base, request):
     """One page of the facility list under an export id (TEN.ORG.EXPORT)."""
     return export_page(
@@ -349,6 +361,7 @@ def main(out):
         )
         step = "sign in"
         facilities_exported = None
+        users_exported = None
         try:
             sign_in(page)
             step = "choose facility"
@@ -358,6 +371,8 @@ def main(out):
             step = "export facilities"
             assert listed, "the Organisation screen did not read GET /api/organisation/v1/facilities"
             facilities_exported = export_facilities(page, SHELL.rstrip("/"), listed[-1])
+            step = "export users"
+            users_exported = export_users(page, SHELL.rstrip("/"), listed[-1])
             step = "register patient"
             patient = register_as_front_office(browser, out)
         except Exception:
@@ -371,7 +386,14 @@ def main(out):
         finally:
             browser.close()
     print(f"Integration smoke: signed in as {USER}, added facility {name!r}")
-    record_exports(out, {"FACILITY": facilities_exported, "PATIENT": patient and patient.export})
+    record_exports(
+        out,
+        {
+            "FACILITY": facilities_exported,
+            "USER": users_exported,
+            "PATIENT": patient and patient.export,
+        },
+    )
     if facilities_exported is None:
         print(
             "::warning title=Integration smoke::Facility export not checked yet: the audit service "
@@ -379,6 +401,8 @@ def main(out):
         )
     else:
         print("Integration smoke: exported facilities under an export id; an unknown id was refused")
+    if users_exported is not None:
+        print("Integration smoke: exported users under an export id; an unknown id was refused")
     # Shown as a warning on the CI run so the missing part stays visible until it is on main.
     if patient is None:
         print(
