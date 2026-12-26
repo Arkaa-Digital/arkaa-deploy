@@ -101,5 +101,13 @@ from the schemas in `arkaa.audit.producers`, and reads actor names with the same
 directory client (view-users) as the auth service. Without a credential, the internal TLS key store or
 the audit module, every export id is refused (fail closed). The integration stack builds these
 with `scripts/compact_settings.py` (secrets from the environment only).
+Schemas (CORE-051): the database administrator runs the platform's
+`config/provision-service-schemas.sql`, then the runtime image migrates the schema of every
+service in its manifest with `ARKAA_COMPACT_MIGRATE=true` (it serves nothing and exits non-zero on
+a failure), each as that schema's owner role through a migration login
+(`ARKAA_COMPACT_MIGRATION_URL`, `_USERNAME`, `_PASSWORD`; a member of each `<schema>_owner` role
+and never a service's own login; the URL carries no user, password or options parameters), and
+the administrator runs the provisioning again to grant the application roles their new tables.
+The integration stack (`scripts/kind-integration.sh`) runs these three steps.
 DEP-003 will point one Argo CD application per runtime at this chart and these
 values files.

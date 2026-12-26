@@ -228,29 +228,28 @@ for name in "${RUNTIMES[@]}" arkaa-web; do
   fi
 done
 
-# The compact runtime does not run its service migrations at start-up yet (only its tests do),
-# so this throw-away cluster applies them from the platform checkout before the seed. Remove this
-# step once the runtime migrates its own schemas.
+# Schemas as on a customer server (CORE-051): the administrator provisions the service schemas
+# and roles, the runtime image migrates each schema of its manifest as that schema's owner role
+# (one-shot migration mode, serving nothing), and provisioning runs again to grant the
+# application roles their tables. This throw-away cluster uses the dev account (a superuser, so a
+# member of every owner role) as the migration login; customer servers use a login in the owner
+# roles only.
 PLATFORM_DIR=$(cd compose && cd "${PLATFORM_SRC:-../../arkaa-platform}" && pwd)
-# Service migrations grant to the service application roles; create those roles first, since
-# this cluster connects every service with the dev account.
-"${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d arkaa -c \
-  "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'patient_service_app') THEN CREATE ROLE patient_service_app NOLOGIN; END IF; END \$\$;"
-for schema in audit_service configuration_service organisation_service auth_service workflow_service patient_service; do
-  sql=$(find "$PLATFORM_DIR/services" -path "*/src/main/resources/db/migration/$schema" -type d | head -n 1)
-  [ -n "$sql" ] || continue
-  echo "Migrating $schema"
-  # As the platform's ServiceMigrations: every service but audit also gets the change capture
-  # (audit_pending and its triggers), which the audit service relays into the audit log (CORE-048).
-  locations=filesystem:/sql/platform,filesystem:/sql/service
-  [ "$schema" = audit_service ] || locations="$locations,filesystem:/sql/capture"
-  docker run --rm --network kind \
-    -v "$PLATFORM_DIR/platform-starter/src/main/resources/db/migration/platform:/sql/platform:ro" \
-    -v "$PLATFORM_DIR/platform-starter/src/main/resources/db/capture:/sql/capture:ro" \
-    -v "$sql:/sql/service:ro" \
-    flyway/flyway:12.4.0 -url="jdbc:postgresql://$PG_IP:5432/arkaa" -user="$DB_USER" -password="$DB_PASSWORD" \
-    -defaultSchema="$schema" -schemas="$schema" -locations="$locations" migrate
-done
+provision() {
+  "${compose[@]}" exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U "$DB_USER" -d arkaa \
+    <"$PLATFORM_DIR/config/provision-service-schemas.sql"
+}
+echo "Provisioning the service schemas"
+provision
+echo "Migrating the service schemas with the runtime image"
+# Settings through the environment only, never on a command line.
+ARKAA_COMPACT_MIGRATE=true ARKAA_COMPACT_MANIFEST=/etc/arkaa/compact/customer.yaml \
+  ARKAA_COMPACT_MIGRATION_URL="jdbc:postgresql://$PG_IP:5432/arkaa" \
+  ARKAA_COMPACT_MIGRATION_USERNAME="$DB_USER" ARKAA_COMPACT_MIGRATION_PASSWORD="$DB_PASSWORD" \
+  docker run --rm --network kind -v "$(realpath "$MANIFEST"):/etc/arkaa/compact/customer.yaml:ro" \
+  -e ARKAA_COMPACT_MIGRATE -e ARKAA_COMPACT_MANIFEST -e ARKAA_COMPACT_MIGRATION_URL \
+  -e ARKAA_COMPACT_MIGRATION_USERNAME -e ARKAA_COMPACT_MIGRATION_PASSWORD arkaa-platform:demo
+provision
 
 echo "Loading the demo seed (synthetic tenant, facilities, number series)"
 "${compose[@]}" --profile seed run --rm --no-deps demo-seed
