@@ -208,9 +208,7 @@ kubectl -n "$NS" create secret generic arkaa-compact-services --dry-run=client -
 # Schemas as on a customer server (CORE-051, DEP-022): the administrator provisions the service
 # schemas and roles, the runtime chart's pre-install Job migrates each schema of the manifest as
 # that schema's owner role with the runtime image, and provisioning runs again once the runtime is
-# up to grant the application roles their new tables. This throw-away cluster uses the dev account
-# (a superuser, so a member of every owner role) as the migration login; customer servers use a
-# login in the owner roles only.
+# up to grant the application roles their new tables.
 PLATFORM_DIR=$(cd compose && cd "${PLATFORM_SRC:-../../arkaa-platform}" && pwd)
 provision() {
   "${compose[@]}" exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U "$DB_USER" -d arkaa \
@@ -218,10 +216,28 @@ provision() {
 }
 echo "Provisioning the service schemas"
 provision
-# The migration login reaches its Secret through a file descriptor, never a command line.
+# A migration login of its own, as on a customer server: a member of the owner roles of the
+# manifest's schemas only, never a superuser and never the login the runtime serves with. Its
+# password reaches PostgreSQL on stdin and its Secret through a file descriptor, never a command line.
+MIGRATOR=arkaa_migrator
+MIGRATOR_PASSWORD=$(openssl rand -hex 24)
+[ "$MIGRATOR" != "$DB_USER" ] || { echo "The migration login must differ from the runtime's" >&2; exit 1; }
+"${compose[@]}" exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U "$DB_USER" -d arkaa <<SQL
+DO \$\$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$MIGRATOR') THEN
+    ALTER ROLE $MIGRATOR LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '$MIGRATOR_PASSWORD';
+  ELSE
+    CREATE ROLE $MIGRATOR LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '$MIGRATOR_PASSWORD';
+  END IF;
+END
+\$\$;
+GRANT audit_service_owner, auth_service_owner, organisation_service_owner, configuration_service_owner,
+  workflow_service_owner, patient_service_owner TO $MIGRATOR;
+SQL
 kubectl -n "$NS" create secret generic arkaa-schema-migration --dry-run=client -o yaml \
   --from-env-file=<(printf 'ARKAA_COMPACT_MIGRATION_URL=%s\nARKAA_COMPACT_MIGRATION_USERNAME=%s\nARKAA_COMPACT_MIGRATION_PASSWORD=%s\n' \
-    "jdbc:postgresql://$PG_IP:5432/arkaa" "$DB_USER" "$DB_PASSWORD") | kubectl apply -f -
+    "jdbc:postgresql://$PG_IP:5432/arkaa" "$MIGRATOR" "$MIGRATOR_PASSWORD") | kubectl apply -f -
 
 echo "Installing the runtime and web charts"
 RUNTIMES=()

@@ -83,7 +83,8 @@ def export_page(page, base, request, entity, module, read):
     with that export id: the serving service checks the id with the audit service using its own
     service credential and answers 200. The same page with an unknown export id is refused with 403
     and no rows (fail closed). Returns None while the audit service is not served, else the served
-    and the refused export ids, which tests/export_records.py looks up in the database."""
+    export id with the ids of the records the page returned, and the refused export id, which
+    tests/export_records.py compares with what the service recorded."""
     sent = request.all_headers()
     headers = {k: v for k, v in sent.items() if k.lower() in SCOPE_HEADERS}
     registration = page.request.post(
@@ -106,11 +107,14 @@ def export_page(page, base, request, entity, module, read):
     assert export_id, f"{entity} export registration returned no export id"
     served = read({**headers, "x-export-id": export_id})
     assert served.status == 200, f"{entity} export page answered {served.status}"
+    items = served.json().get("items")
+    assert isinstance(items, list), f"{entity} export page carried no items list"
+    returned = sorted(str(item["id"]) for item in items)
     unknown = str(uuid.uuid4())
     refused = read({**headers, "x-export-id": unknown})
     assert refused.status == 403, f"{entity} page with an unknown export id answered {refused.status}"
     assert "items" not in refused.text(), f"{entity} page with an unknown export id carried rows"
-    return {"served": export_id, "refused": unknown}
+    return {"served": export_id, "ids": returned, "refused": unknown}
 
 
 def export_patients(page, base, request):
@@ -340,7 +344,10 @@ def record_exports(out, exports):
         (out / "exports.json").write_text(
             json.dumps(
                 {
-                    "served": {entity: ids["served"] for entity, ids in done.items()},
+                    "served": {
+                        entity: {"exportId": ids["served"], "ids": ids["ids"]}
+                        for entity, ids in done.items()
+                    },
                     "refused": {entity: ids["refused"] for entity, ids in done.items()},
                 }
             )

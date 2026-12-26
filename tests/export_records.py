@@ -1,12 +1,13 @@
 """Export records on the integration stack (DEP-020).
 
 After tests/integration_smoke.py, checks in the database that each export it was served left
-the ids of the records it returned under its export id, in the serving service's own access
-record (CORE-049), and that an export id the services refused left nothing.
+exactly the ids of the records the page returned under its export id, in the serving service's own
+access record (CORE-049), and that an export id the services refused left nothing.
 
-Usage: python tests/export_records.py <folder of the smoke run>
+Usage: python tests/export_records.py <folder of the smoke run> [--require]
 Reads <folder>/exports.json and asks PostgreSQL of compose/dev.yml through docker compose
-(run from the repository root, after scripts/kind-integration.sh up).
+(run from the repository root, after scripts/kind-integration.sh up). With --require, a run
+without served and refused evidence for every entity in TABLES fails instead of warning.
 """
 
 import json
@@ -17,27 +18,54 @@ from pathlib import Path
 
 # Where each serving service records an export page (ids only, no row data).
 TABLES = {
-    "FACILITY": "organisation_service.organisation_access",
-    "PATIENT": "patient_service.patient_access",
-    "USER": "auth_service.user_access",
+    "FACILITY": ("organisation_service.organisation_access", "record_ids"),
+    "PATIENT": ("patient_service.patient_access", "patient_ids"),
+    "USER": ("auth_service.user_access", "record_ids"),
 }
 
 
-def count_query(entity, export_id):
-    table = TABLES.get(entity)
-    if table is None:
+def _table(entity):
+    if entity not in TABLES:
         raise ValueError(f"No access record known for {entity}")
+    return TABLES[entity]
+
+
+def count_query(entity, export_id):
+    table, _ = _table(entity)
     checked = str(uuid.UUID(export_id))  # only a well-formed UUID reaches the query
     return f"SELECT count(*) FROM {table} WHERE export_id = '{checked}'"
 
 
-def check(path, run):
+def ids_query(entity, export_id):
+    table, column = _table(entity)
+    checked = str(uuid.UUID(export_id))
+    return (
+        f"SELECT coalesce(string_agg(DISTINCT id::text, ',' ORDER BY id::text), '') "
+        f"FROM {table}, unnest({column}) AS id WHERE export_id = '{checked}'"
+    )
+
+
+def check(path, run, required=()):
     exports = json.loads(Path(path).read_text())
     problems = []
-    for entity, export_id in exports.get("served", {}).items():
+    served = exports.get("served", {})
+    refused = exports.get("refused", {})
+    for entity in required:
+        if entity not in served or entity not in refused:
+            problems.append(f"{entity} export was not exercised in this run")
+    for entity, export in served.items():
+        export_id = export["exportId"]
+        expected = sorted(str(uuid.UUID(i)) for i in export["ids"])
         if int(run(count_query(entity, export_id))) < 1:
             problems.append(f"{entity} export {export_id} was served but nothing is recorded under it")
-    for entity, export_id in exports.get("refused", {}).items():
+            continue
+        answer = run(ids_query(entity, export_id))
+        recorded = sorted(answer.split(",")) if answer else []
+        if recorded != expected:
+            problems.append(
+                f"{entity} export {export_id} recorded {len(recorded)} ids, not the {len(expected)} served"
+            )
+    for entity, export_id in refused.items():
         if int(run(count_query(entity, export_id))) != 0:
             problems.append(f"{entity} export {export_id} was refused but has a record")
     return problems
@@ -55,12 +83,15 @@ def psql(sql):
     return answer.stdout.strip()
 
 
-def main(folder):
+def main(folder, require=False):
     path = Path(folder) / "exports.json"
     if not path.exists():
+        if require:
+            print("Export records: no exports were served in this run", file=sys.stderr)
+            return 1
         print("::warning title=Export records::No exports were served in this run; DEP-020 stays open")
         return 0
-    problems = check(path, psql)
+    problems = check(path, psql, tuple(TABLES) if require else ())
     for problem in problems:
         print(f"Export records: {problem}", file=sys.stderr)
     if not problems:
@@ -69,4 +100,5 @@ def main(folder):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "build/integration"))
+    args = [a for a in sys.argv[1:] if a != "--require"]
+    sys.exit(main(args[0] if args else "build/integration", "--require" in sys.argv[1:]))

@@ -76,7 +76,7 @@ jobs:
         run: '"$RUNNER_TEMP/it/bin/python" tests/integration_smoke.py "$RUNNER_TEMP/integration"'
       - name: Each served export is recorded under its export id
         working-directory: arkaa-deploy
-        run: '"$RUNNER_TEMP/it/bin/python" tests/export_records.py "$RUNNER_TEMP/integration"'
+        run: '"$RUNNER_TEMP/it/bin/python" tests/export_records.py "$RUNNER_TEMP/integration" --require'
       - name: Keep the failure screenshot
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
