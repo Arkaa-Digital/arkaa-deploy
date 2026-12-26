@@ -29,8 +29,9 @@ secrets:
   identity: {name: arkaa-identity}
   migration: {name: arkaa-migration-db}
   # ARKAA_COMPACT_SERVICES_<SERVICE>_URL/_USERNAME/_PASSWORD, ARKAA_AUTH_FACILITY_KEY,
-  # ARKAA_PATIENT_* keys, including ARKAA_PATIENT_DOCUMENTSERVICE_CLIENTID/_CLIENTSECRET
-  # (CORE-045 service credential; the secret only from the secret store),
+  # ARKAA_PATIENT_* keys, SPRING_APPLICATION_JSON with the arkaa.<service>.* settings the compact
+  # runtime hands to one service only (service credentials of the patient, organisation and auth
+  # services, CORE-045; the secrets only from the secret store),
   # ARKAA_COMPACT_INTERNAL_TLS_KEY_STORE_PASSWORD and, for the document service in a
   # distributed runtime, ARKAA_DOCUMENT_FACILITY_TEMPLATE_CONSUMER_DATASOURCE_URL/
   # _USERNAME/_PASSWORD (the document_service_reference role; CORE-046). Without the consumer

@@ -7,7 +7,9 @@ is already selected),
 open Organisation, add a facility with a unique code and check that its row appears, then
 open Patients, register a patient with a unique mobile, read it back on Patient details and
 check that it is not listed before classification (CORE-019 disclosure rules), then read its
-history from the audit service and find its CREATE event (DEP-018).
+history from the audit service and find its CREATE event (DEP-018). Facilities (tenant admin)
+and patients (registrar) are each exported once: an All matching export registered with the audit
+service serves a list page with its export id, and an unknown export id is refused (DEP-020).
 When the Patients screen is not on arkaa-web main yet (WEB-007), or registers without calling
 the patient service (CORE-019), the run shows a CI warning and DEP-004 stays open for that step.
 Usage: python tests/integration_smoke.py <output folder for the failure screenshot>
@@ -18,6 +20,7 @@ import re
 import sys
 import string
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
@@ -41,6 +44,7 @@ class Registered:
     name: str
     wired: bool  # the screen called POST /api/v1/patients (CORE-019), not its in-memory stand-in
     history: bool | None = None  # CREATE event read back; None while the audit service is not served
+    export: bool | None = None  # export page served under its export id; None while audit is not served
 
 
 # Statuses meaning the audit history is not served (or not relayed) yet, not that it is wrong.
@@ -70,6 +74,68 @@ def patient_history(page, base, request, patient_id, wait_ms=TIMEOUT_MS):
             assert not served, f"patient history has no CREATE event (actions {actions})"
             return None
         time.sleep(0.5)
+
+
+def export_page(page, base, request, entity, module, read):
+    """DEP-020: registers an All matching export of `entity` with the audit service as the signed-in
+    user (the shell's own token and scope headers), then reads one list page through `read(headers)`
+    with that export id: the serving service checks the id with the audit service using its own
+    service credential and answers 200. The same page with an unknown export id is refused with 403
+    and no rows (fail closed). Returns None while the audit service is not served."""
+    sent = request.all_headers()
+    headers = {k: v for k, v in sent.items() if k.lower() in SCOPE_HEADERS}
+    registration = page.request.post(
+        f"{base}/api/v1/audit/exports",
+        headers=headers,
+        data={
+            "screenId": f"integration-smoke-{entity.lower()}",
+            "moduleCode": module,
+            "entityType": entity,
+            "scope": "ALL_MATCHING",
+            "filters": {},
+            "expectedRowCount": 1,
+            "format": "CSV",
+        },
+    )
+    if registration.status in HISTORY_NOT_SERVED:
+        return None
+    assert registration.status == 201, f"{entity} export registration answered {registration.status}"
+    export_id = registration.json().get("exportId")
+    assert export_id, f"{entity} export registration returned no export id"
+    served = read({**headers, "x-export-id": export_id})
+    assert served.status == 200, f"{entity} export page answered {served.status}"
+    refused = read({**headers, "x-export-id": str(uuid.uuid4())})
+    assert refused.status == 403, f"{entity} page with an unknown export id answered {refused.status}"
+    assert "items" not in refused.text(), f"{entity} page with an unknown export id carried rows"
+    return True
+
+
+def export_patients(page, base, request):
+    """One page of the facility patient search under an export id (PAT.PATIENT.EXPORT)."""
+    return export_page(
+        page,
+        base,
+        request,
+        "PATIENT",
+        "PAT",
+        lambda headers: page.request.post(
+            f"{base}/api/v1/patients/search",
+            headers={**headers, "idempotency-key": str(uuid.uuid4())},
+            data={"searchType": "ALL", "limit": 1},
+        ),
+    )
+
+
+def export_facilities(page, base, request):
+    """One page of the facility list under an export id (TEN.ORG.EXPORT)."""
+    return export_page(
+        page,
+        base,
+        request,
+        "FACILITY",
+        "TEN",
+        lambda headers: page.request.get(f"{base}/api/organisation/v1/facilities", headers=headers),
+    )
 
 
 def unique_mobile():
@@ -225,7 +291,8 @@ def register_patient(page, shell=SHELL, wait_ms=TIMEOUT_MS):
     listed = table.get_by_role("row", name=re.compile(name)).count()
     assert listed == 0, f"{name!r} is listed in the directory before classification"
     history = patient_history(page, base, answer.request, created["id"], wait_ms)
-    return Registered(name=name, wired=True, history=history)
+    exported = export_patients(page, base, answer.request)
+    return Registered(name=name, wired=True, history=history, export=exported)
 
 
 def register_as_front_office(browser, out):
@@ -256,13 +323,24 @@ def main(out):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport={"width": 1440, "height": 900})
+        listed = []
+        page.on(
+            "request",
+            lambda r: listed.append(r)
+            if r.method == "GET" and urlparse(r.url).path == "/api/organisation/v1/facilities"
+            else None,
+        )
         step = "sign in"
+        facilities_exported = None
         try:
             sign_in(page)
             step = "choose facility"
             choose_facility(page)
             step = "add facility"
             name = add_facility(page)
+            step = "export facilities"
+            assert listed, "the Organisation screen did not read GET /api/organisation/v1/facilities"
+            facilities_exported = export_facilities(page, SHELL.rstrip("/"), listed[-1])
             step = "register patient"
             patient = register_as_front_office(browser, out)
         except Exception:
@@ -276,6 +354,13 @@ def main(out):
         finally:
             browser.close()
     print(f"Integration smoke: signed in as {USER}, added facility {name!r}")
+    if facilities_exported is None:
+        print(
+            "::warning title=Integration smoke::Facility export not checked yet: the audit service "
+            "is not served in this runtime; DEP-020 stays open"
+        )
+    else:
+        print("Integration smoke: exported facilities under an export id; an unknown id was refused")
     # Shown as a warning on the CI run so the missing part stays visible until it is on main.
     if patient is None:
         print(
@@ -297,6 +382,13 @@ def main(out):
             )
         else:
             print("Integration smoke: read the patient's CREATE event from the audit history")
+        if patient.export is None:
+            print(
+                "::warning title=Integration smoke::Patient export not checked yet: the audit "
+                "service is not served in this runtime; DEP-020 stays open"
+            )
+        else:
+            print("Integration smoke: exported patients under an export id; an unknown id was refused")
 
 
 if __name__ == "__main__":

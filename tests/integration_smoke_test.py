@@ -66,10 +66,13 @@ PATIENTS_PAGE = """<!doctype html><html><body>
 </script></body></html>"""
 
 
-def serve(screen, wired, leak=False, persist=True, audit=None):
+def serve(screen, wired, leak=False, persist=True, audit=None, export=None):
     # audit: None (audit service not served, 404), "create" (history holds the CREATE event),
     # "empty" (history served without it), "denied" (403).
+    # export: None (audit service not served, 404), "checked" (only the registered export id is
+    # served), "refused" (the registered id is refused too), "open" (any export id is served).
     saved = {}
+    registered = set()
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -110,8 +113,27 @@ def serve(screen, wired, leak=False, persist=True, audit=None):
             self.end_headers()
             self.wfile.write(body)
 
+        def answer(self, status, payload):
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload).encode())
+
         def do_POST(self):
-            person = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            if self.path == "/api/v1/audit/exports":
+                if export is None:
+                    return self.answer(404, {"title": "Not Found"})
+                exported = "e" + str(len(registered))
+                registered.add(exported)
+                return self.answer(201, {"exportId": exported})
+            if self.path == "/api/v1/patients/search":
+                given = self.headers.get("X-Export-Id")
+                ok = export == "open" or (export == "checked" and given in registered)
+                if ok and self.headers.get("Idempotency-Key") and body.get("searchType") == "ALL":
+                    return self.answer(200, {"items": [], "nextCursor": None})
+                return self.answer(403, {"title": "Forbidden"})
+            person = body
             if persist:
                 saved["p1"] = person
             self.send_response(201)
@@ -175,6 +197,20 @@ class RegisterPatientStep(unittest.TestCase):
     def test_history_refused_to_the_registrar_fails(self):
         with self.assertRaisesRegex(AssertionError, "403"):
             self.run_step(screen=True, wired=True, audit="denied")
+
+    def test_exports_patients_under_the_registered_export_id(self):
+        self.assertTrue(self.run_step(screen=True, wired=True, export="checked").export)
+
+    def test_export_not_served_yet_is_reported_not_failed(self):
+        self.assertIsNone(self.run_step(screen=True, wired=True).export)
+
+    def test_registered_export_refused_fails(self):
+        with self.assertRaisesRegex(AssertionError, "PATIENT export page answered 403"):
+            self.run_step(screen=True, wired=True, export="refused")
+
+    def test_unknown_export_id_served_fails(self):
+        with self.assertRaisesRegex(AssertionError, "unknown export id answered 200"):
+            self.run_step(screen=True, wired=True, export="open")
 
     def test_screen_still_in_memory_is_flagged(self):
         result = self.run_step(screen=True, wired=False)
