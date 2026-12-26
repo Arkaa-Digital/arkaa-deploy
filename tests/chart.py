@@ -76,7 +76,7 @@ class ChartSource(unittest.TestCase):
                 self.assertNotIn("kind: Secret", text)
                 self.assertNotRegex(text.lower(), r"password\s*:")
         values = yaml.safe_load((CHART / "values.yaml").read_text())
-        self.assertEqual(set(values["secrets"]), {"database", "identity", "migration", "services", "trust", "internalTls"})
+        self.assertEqual(set(values["secrets"]), {"database", "identity", "migration", "services", "trust", "internalTls", "schemaMigration"})
         for ref in values["secrets"].values():
             self.assertEqual(set(ref), {"name"})
 
@@ -471,6 +471,67 @@ class AuditPartitionsJob(unittest.TestCase):
             script["data"]["create-audit-partitions.sh"],
             (ROOT / "scripts" / "create-audit-partitions.sh").read_text(),
         )
+
+
+class SchemaMigrationJob(unittest.TestCase):
+    """DEP-022: the runtime image migrates its schemas in a hook Job before the runtime starts."""
+
+    def test_off_by_default_and_login_referenced_by_name(self):
+        values = yaml.safe_load((CHART / "values.yaml").read_text())
+        self.assertEqual(values["migrations"]["enabled"], False)
+        self.assertEqual(set(values["secrets"]["schemaMigration"]), {"name"})
+        self.assertNotEqual(values["secrets"]["schemaMigration"]["name"], values["secrets"]["services"]["name"])
+
+    @unittest.skipUnless(shutil.which("helm"), "helm not installed")
+    def test_enabled_renders_a_hook_job_with_the_runtime_image_and_manifest(self):
+        image = "ghcr.io/arkaa-digital/arkaa-platform:0.1.0"
+        values = ["--set", f"image={image}", "--set", "name=arkaa-compact",
+                  "--set", "profile=compact", "--set-json", 'modules=["AUD","TEN","PAT"]']
+
+        def docs(*extra):
+            rendered = subprocess.run(
+                ["helm", "template", "arkaa-compact", str(CHART), *values, *extra],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            return [d for d in yaml.safe_load_all(rendered) if d]
+
+        self.assertNotIn("Job", {d["kind"] for d in docs()})
+        rendered = docs("--set", "migrations.enabled=true")
+        jobs = [d for d in rendered if d["kind"] == "Job"]
+        self.assertEqual(len(jobs), 1)
+        job = jobs[0]
+        hooks = job["metadata"]["annotations"]
+        self.assertEqual(hooks["helm.sh/hook"], "pre-install,pre-upgrade")
+        self.assertEqual(job["spec"]["backoffLimit"], 0)
+        pod = job["spec"]["template"]["spec"]
+        self.assertTrue(pod["securityContext"]["runAsNonRoot"])
+        self.assertFalse(pod["automountServiceAccountToken"])
+        container = pod["containers"][0]
+        self.assertEqual(container["image"], image)
+        env = {e["name"]: e["value"] for e in container["env"]}
+        self.assertEqual(env["ARKAA_COMPACT_MIGRATE"], "true")
+        # The migration login comes only from its own Secret; no service Secret is loaded.
+        self.assertEqual(container["envFrom"], [{"secretRef": {"name": "arkaa-schema-migration"}}])
+        self.assertTrue(container["securityContext"]["readOnlyRootFilesystem"])
+        self.assertIn("limits", container["resources"])
+        # The Job reads the same manifest as the runtime, from a hook ConfigMap created before it.
+        maps = {d["metadata"]["name"]: d for d in rendered if d["kind"] == "ConfigMap"}
+        hook_map = maps["arkaa-compact-migration-manifest"]
+        self.assertEqual(hook_map["metadata"]["annotations"]["helm.sh/hook"], "pre-install,pre-upgrade")
+        self.assertLess(int(hook_map["metadata"]["annotations"]["helm.sh/hook-weight"]),
+                        int(hooks["helm.sh/hook-weight"]))
+        self.assertEqual(hook_map["data"], maps["arkaa-compact-manifest"]["data"])
+        manifest = yaml.safe_load(hook_map["data"]["customer.yaml"])
+        self.assertEqual(manifest["runtimes"][0]["modules"], ["AUD", "TEN", "PAT"])
+
+    @unittest.skipUnless(shutil.which("helm"), "helm not installed")
+    def test_no_job_outside_the_compact_profile(self):
+        rendered = subprocess.run(
+            ["helm", "template", "arkaa-x", str(CHART), "--set", "image=ghcr.io/arkaa-digital/arkaa-platform:0.1.0",
+             "--set", "name=arkaa-x", "--set", "profile=distributed", "--set", "migrations.enabled=true"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertNotIn("Job", {d["kind"] for d in yaml.safe_load_all(rendered) if d})
 
 
 if __name__ == "__main__":

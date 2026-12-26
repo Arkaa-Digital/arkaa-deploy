@@ -108,6 +108,11 @@ a failure), each as that schema's owner role through a migration login
 (`ARKAA_COMPACT_MIGRATION_URL`, `_USERNAME`, `_PASSWORD`; a member of each `<schema>_owner` role
 and never a service's own login; the URL carries no user, password or options parameters), and
 the administrator runs the provisioning again to grant the application roles their new tables.
-The integration stack (`scripts/kind-integration.sh`) runs these three steps.
+With `migrations.enabled=true` (off by default) the runtime chart runs the migration as a Helm
+pre-install and pre-upgrade Job with the runtime image (compact profile only): the migration login
+comes only from the Secret named in `secrets.schemaMigration.name` (default
+`arkaa-schema-migration`), never from a service's Secret, and a failed Job stops the release. The
+integration stack (`scripts/kind-integration.sh`) provisions, installs with the Job, and provisions
+again.
 DEP-003 will point one Argo CD application per runtime at this chart and these
 values files.

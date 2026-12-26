@@ -20,10 +20,5 @@ metadata:
   labels:
     {{- include "arkaa-runtime.labels" . | nindent 4 }}
 data:
-  customer.yaml: |
-    profile: compact
-    runtimes:
-      # The platform reads only the runtime named compact (CompactManifest).
-      - name: compact
-        modules: [{{ join ", " .Values.modules }}]
+  {{- include "arkaa-runtime.compactManifest" . | nindent 2 }}
 {{- end }}

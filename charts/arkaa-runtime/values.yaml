@@ -45,6 +45,21 @@ secrets:
   # runtime with the document service refuses to start without it; calls between services are
   # never plain HTTP. Its password is the ARKAA_COMPACT_INTERNAL_TLS_KEY_STORE_PASSWORD key above.
   internalTls: {name: ""}
+  # Migration login of the schema migration Job (DEP-022): ARKAA_COMPACT_MIGRATION_URL, _USERNAME
+  # and _PASSWORD; a member of each <schema>_owner role, never a service's login.
+  schemaMigration: {name: arkaa-schema-migration}
+# Schema migration before the runtime starts (DEP-022, CORE-051; compact profile): a Helm
+# pre-install and pre-upgrade Job runs the runtime image in its migration mode. Off by default:
+# the database administrator provisions the schemas and roles first
+# (config/provision-service-schemas.sql of arkaa-platform) and again after it.
+migrations:
+  enabled: false
+  # Below Helm's default 5-minute --timeout, so the Job ends before Helm gives up on it; raise both
+  # together for a large upgrade.
+  timeoutSeconds: 280
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "1", memory: 1Gi}
 # Monthly audit_log partitions 12 months ahead (DEP-007), run with the migration credentials
 # from the Secret secrets.migration (PGHOST, PGDATABASE, PGUSER, PGPASSWORD). Enable it in the
 # one runtime that runs the migrations.
