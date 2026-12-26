@@ -62,7 +62,7 @@ start, so a demo started before DEP-016 keeps the old pages: run `reset` once, t
 (`status` says so when it finds the old sign-in page).
 
 Audit records live in monthly partitions that the runtime role cannot create.
-After the platform has migrated `auditservice`, run `make audit-partitions` to
+After the platform has migrated `audit_service`, run `make audit-partitions` to
 create the current month and the next 12 with the database owner credentials
 from `.env`. The step is safe to repeat. `bash tests/audit-partitions.sh` checks it
 against any PostgreSQL server reachable through the `PG*` variables.

@@ -17,11 +17,11 @@ DECLARE
     month_offset integer;
     first_month date := date_trunc('month', now() AT TIME ZONE 'UTC')::date;
 BEGIN
-    IF NOT has_schema_privilege('auditservice', 'CREATE') THEN
-        RAISE EXCEPTION 'The current role cannot create tables in auditservice. Use the migration credentials.';
+    IF NOT has_schema_privilege('audit_service', 'CREATE') THEN
+        RAISE EXCEPTION 'The current role cannot create tables in audit_service. Use the migration credentials.';
     END IF;
     FOR month_offset IN 0..current_setting('arkaa.months_ahead')::integer LOOP
-        CALL auditservice.create_month((first_month + make_interval(months => month_offset))::date);
+        CALL audit_service.create_month((first_month + make_interval(months => month_offset))::date);
     END LOOP;
 END;
 $$;
