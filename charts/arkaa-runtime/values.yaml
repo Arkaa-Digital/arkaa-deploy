@@ -54,7 +54,9 @@ secrets:
 # (config/provision-service-schemas.sql of arkaa-platform) and again after it.
 migrations:
   enabled: false
-  timeoutSeconds: 600
+  # Below Helm's default 5-minute --timeout, so the Job ends before Helm gives up on it; raise both
+  # together for a large upgrade.
+  timeoutSeconds: 280
   resources:
     requests: {cpu: 250m, memory: 512Mi}
     limits: {cpu: "1", memory: 1Gi}
