@@ -40,8 +40,11 @@ def ids_query(entity, export_id):
     table, column = _table(entity)
     checked = str(uuid.UUID(export_id))
     return (
-        f"SELECT coalesce(string_agg(DISTINCT id::text, ',' ORDER BY id::text), '') "
-        f"FROM {table}, unnest({column}) AS id WHERE export_id = '{checked}'"
+        # The access tables have their own id column, so the unnested ids get another name.
+        f"SELECT coalesce(string_agg(DISTINCT served.record_id::text, ',' "
+        f"ORDER BY served.record_id::text), '') "
+        f"FROM {table} AS access, unnest(access.{column}) AS served(record_id) "
+        f"WHERE access.export_id = '{checked}'"
     )
 
 
@@ -76,10 +79,12 @@ def psql(sql):
         ["docker", "compose", "--env-file", ".env", "-f", "compose/dev.yml", "exec", "-T",
          "postgres", "sh", "-c", 'psql -X -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d arkaa -c "$1"',
          "sh", sql],
-        check=True,
         capture_output=True,
         text=True,
     )
+    if answer.returncode != 0:
+        # The database's own message, so a failed check says why.
+        raise RuntimeError(f"psql failed: {answer.stderr.strip()}")
     return answer.stdout.strip()
 
 

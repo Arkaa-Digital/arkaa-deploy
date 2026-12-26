@@ -58,7 +58,7 @@ class ExportRecords(unittest.TestCase):
         )
         self.assertEqual(problems, [])
         self.assertTrue(any("organisation_service.organisation_access" in q for q in asked))
-        self.assertTrue(any("unnest(patient_ids)" in q for q in asked))
+        self.assertTrue(any("unnest(access.patient_ids)" in q for q in asked))
 
     def test_a_served_export_without_a_record_fails(self):
         problems, _ = self.check({"served": {"PATIENT": served(PATIENT, ROW_A)}, "refused": {}}, {})
